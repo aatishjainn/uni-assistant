@@ -873,3 +873,260 @@ test('Applicant submits admission application, reflects in Admin tab, and Admin 
     await db.query('DELETE FROM users WHERE id = $1', [applicantUserId]);
   }
 });
+
+test('High-priority regressions: HOD CSV header auth, student promotion guard, HOD dept reassignment, expired admission filtering', async () => {
+  // 1. HOD CSV download requires Authorization header (query ?token= must 401, Bearer must 200)
+  const hodToken = await login('hod@uni.test');
+  const queryRes = await fetch(`${BASE}/api/hod/report/csv?token=${encodeURIComponent(hodToken)}`);
+  assert.strictEqual(queryRes.status, 401);
+  const bearerRes = await fetch(`${BASE}/api/hod/report/csv`, {
+    headers: { Authorization: `Bearer ${hodToken}` },
+  });
+  assert.strictEqual(bearerRes.status, 200);
+  assert((bearerRes.headers.get('content-type') || '').includes('text/csv'));
+
+  // 2. Admin PATCH /users/:id student promotion validation & HOD reassignment cleanup
+  const tempEmail = `promo_${Date.now()}@uni.test`;
+  const createTemp = await api('admin@uni.test', 'POST', '/api/admin/users', {
+    full_name: 'Promo User',
+    email: tempEmail,
+    password: PASSWORD,
+    role: 'visitor',
+  });
+  assert.strictEqual(createTemp.status, 201);
+  const tempId = createTemp.json.user.id;
+
+  const deptsRes = await api('admin@uni.test', 'GET', '/api/admin/departments');
+  const coursesRes = await api('admin@uni.test', 'GET', '/api/admin/courses');
+  const csDept = deptsRes.json.departments.find((d) => d.department_name === 'Computer Science');
+  const mgDept = deptsRes.json.departments.find((d) => d.department_name === 'Management');
+  const bcaCourse = coursesRes.json.courses.find((c) => c.course_name === 'BCA');
+  const origMgHod = mgDept.hod_user_id;
+
+  // Also test expired admission course filtering on BCA
+  const origBcaAdm = await db.query('SELECT id, application_deadline FROM admissions WHERE course_id = $1', [bcaCourse.id]);
+
+  try {
+    // Missing department_id/course_id when promoting to student -> 400
+    const badPromote = await api('admin@uni.test', 'PATCH', `/api/admin/users/${tempId}`, {
+      role: 'student',
+    });
+    assert.strictEqual(badPromote.status, 400);
+
+    // Valid promotion with department_id + course_id + semester -> 200 and creates students row
+    const okPromote = await api('admin@uni.test', 'PATCH', `/api/admin/users/${tempId}`, {
+      role: 'student',
+      department_id: csDept.id,
+      course_id: bcaCourse.id,
+      semester: 2,
+    });
+    assert.strictEqual(okPromote.status, 200);
+    const sRow = await db.query('SELECT course_id, semester FROM students WHERE user_id = $1', [tempId]);
+    assert.strictEqual(sRow.rowCount, 1);
+    assert.strictEqual(sRow.rows[0].course_id, bcaCourse.id);
+    assert.strictEqual(sRow.rows[0].semester, 2);
+
+    // Reassigning HOD to Management clears CS? Wait: promote temp user to HOD of CS, then move to MG -> only MG has tempId
+    const asHodCs = await api('admin@uni.test', 'PATCH', `/api/admin/users/${tempId}`, {
+      role: 'hod',
+      department_id: csDept.id,
+    });
+    assert.strictEqual(asHodCs.status, 200);
+    const asHodMg = await api('admin@uni.test', 'PATCH', `/api/admin/users/${tempId}`, {
+      role: 'hod',
+      department_id: mgDept.id,
+    });
+    assert.strictEqual(asHodMg.status, 200);
+    const deptsWithTemp = await db.query('SELECT id FROM departments WHERE hod_user_id = $1', [tempId]);
+    assert.strictEqual(deptsWithTemp.rowCount, 1);
+    assert.strictEqual(deptsWithTemp.rows[0].id, mgDept.id);
+
+    // Expired admission deadline is filtered out of /api/admissions/courses
+    if (origBcaAdm.rowCount) {
+      await db.query("UPDATE admissions SET application_deadline = CURRENT_DATE - 2 WHERE id = $1", [origBcaAdm.rows[0].id]);
+      const openCourses = await api(null, 'GET', '/api/admissions/courses');
+      assert.strictEqual(openCourses.status, 200);
+      assert(!openCourses.json.courses.some((c) => c.course_id === bcaCourse.id));
+    }
+  } finally {
+    if (origBcaAdm.rowCount) {
+      await db.query('UPDATE admissions SET application_deadline = $2 WHERE id = $1', [
+        origBcaAdm.rows[0].id,
+        origBcaAdm.rows[0].application_deadline,
+      ]);
+    }
+    await db.query('UPDATE departments SET hod_user_id = $1 WHERE id = $2', [csDept.hod_user_id, csDept.id]);
+    await db.query('UPDATE departments SET hod_user_id = $1 WHERE id = $2', [origMgHod, mgDept.id]);
+    await db.query('DELETE FROM students WHERE user_id = $1', [tempId]);
+    await db.query('DELETE FROM audit_logs WHERE user_id = $1', [tempId]);
+    await db.query('DELETE FROM users WHERE id = $1', [tempId]);
+  }
+});
+
+test('Medium-priority chat routing: HOD unscheduled/missing-attendance, Teacher tasks/attendance, Applicant status, role-specific unclear', async () => {
+  const createdSessions = [];
+  const checkIntent = async (who, message, expectedIntent) => {
+    const res = await api(who, 'POST', '/api/chat', { message });
+    assert.strictEqual(res.status, 200);
+    if (res.json.sessionId) createdSessions.push(res.json.sessionId);
+    const meta = await db.query(
+      "SELECT source_metadata->>'intent' AS intent FROM chat_messages WHERE id = $1",
+      [res.json.messageId]
+    );
+    assert.strictEqual(meta.rows[0]?.intent, expectedIntent);
+    return res.json;
+  };
+
+  try {
+    // 1. HOD asking about subjects without timetable slots or missing attendance routes to hod_pending_activities
+    const hodUnsched = await checkIntent(
+      'hod@uni.test',
+      'Which subjects without timetable slots or missing weekly attendance need action?',
+      'hod_pending_activities'
+    );
+    assert(hodUnsched.answer.startsWith('MOCK_ANSWER:'));
+
+    // 2. Teacher asking broadly ("Are there tasks i need to do?") returns BOTH grading & missing attendance (2 tasks)
+    const teacherAllTasks = await checkIntent(
+      'teacher@uni.test',
+      'Are there tasks i need to do?',
+      'teacher_pending_tasks'
+    );
+    assert(teacherAllTasks.answer.includes('"total_pending_tasks":2'));
+    assert(teacherAllTasks.answer.includes('BCA401'));
+    assert(teacherAllTasks.answer.includes('BCA402'));
+
+    // Teacher asking specifically about grading tasks and weekly attendance routes to specific tools
+    const teacherGrade = await checkIntent(
+      'teacher@uni.test',
+      'What are my assigned exam grading tasks?',
+      'teacher_grading_tasks'
+    );
+    assert(teacherGrade.answer.includes('MOCK_ANSWER:'));
+
+    const teacherAtt = await checkIntent(
+      'teacher@uni.test',
+      'Show my weekly attendance sheet status',
+      'teacher_weekly_attendance'
+    );
+    assert(teacherAtt.answer.includes('MOCK_ANSWER:'));
+
+    // 3. Applicant asking about submitted application status routes to applicant_application_status
+    const appStatus = await checkIntent(
+      'applicant@uni.test',
+      'What is my application status?',
+      'applicant_application_status'
+    );
+    assert(appStatus.answer.includes('applications'));
+
+    // 4. Role-specific unclear message adapts to HOD instead of student-only copy
+    const hodUnclear = await checkIntent(
+      'hod@uni.test',
+      'Where can I department unclear check please?',
+      'unclear'
+    );
+    assert(/department overview/i.test(hodUnclear.answer));
+
+    // 5. Teacher student record lookup: strictly scoped to subjects/exams assigned to that teacher
+    const riyaRecord = await checkIntent(
+      'teacher@uni.test',
+      "What is Riya Patel's attendance and marks?",
+      'teacher_student_record'
+    );
+    assert(riyaRecord.answer.includes('Riya Patel'));
+    assert(riyaRecord.answer.includes('BCA401'));
+    assert(riyaRecord.answer.includes('BCA402'));
+    assert(!riyaRecord.answer.includes('BCA403'), 'Prof. Rahul Verma must NOT see BCA403 records taught by Prof. Neha Gupta');
+
+    // Out-of-scope subject explicitly requested for student -> found: false
+    const outScopeSubj = await checkIntent(
+      'teacher@uni.test',
+      "Show Riya Patel's attendance in BCA403",
+      'teacher_student_record'
+    );
+    assert(outScopeSubj.answer.includes('"found":false'));
+
+    // Student from another department (BBA) -> found: false, no student data leaked
+    const outScopeStudent = await checkIntent(
+      'teacher@uni.test',
+      "What is Nikhil Saxena's marks?",
+      'teacher_student_record'
+    );
+    assert(outScopeStudent.answer.includes('"found":false'));
+    assert(!outScopeStudent.answer.includes('BBA'));
+
+    // Teacher asking about another teacher/staff member -> refused
+    const otherStaff = await checkIntent(
+      'teacher@uni.test',
+      "What is Neha Gupta's timetable?",
+      'denied'
+    );
+    assert(/only share your own records/i.test(otherStaff.answer));
+
+    // Student still cannot ask about classmate's attendance/marks
+    const studentSnoopingRes = await api('student1@uni.test', 'POST', '/api/chat', {
+      message: "What is Aman Singh's attendance?",
+      agent: true,
+    });
+    assert.strictEqual(studentSnoopingRes.status, 200);
+    if (studentSnoopingRes.json.sessionId) createdSessions.push(studentSnoopingRes.json.sessionId);
+    assert(/only share your own records/i.test(studentSnoopingRes.json.answer));
+
+    // 6. HOD lookup: CS HOD can inspect CS student (Riya Patel) and CS faculty (Prof. Rahul Verma),
+    //    but NEVER Management student (Nikhil Saxena), Management faculty (Prof. Pooja Jain), or another HOD.
+    const hodRiya = await checkIntent('hod@uni.test', "Show Riya Patel's attendance and marks", 'hod_student_record');
+    assert(hodRiya.answer.includes('Riya Patel'));
+    assert(hodRiya.answer.includes('BCA401'));
+    assert(hodRiya.answer.includes('BCA403'));
+
+    const hodRahul = await checkIntent('hod@uni.test', "Show Prof. Rahul Verma's schedule and grading tasks", 'hod_faculty_detail');
+    assert(hodRahul.answer.includes('Prof. Rahul Verma'));
+    assert(hodRahul.answer.includes('timetable'));
+    assert(hodRahul.answer.includes('BCA402'));
+
+    const hodOutStudent = await checkIntent('hod@uni.test', "Check Nikhil Saxena's marks", 'hod_student_record');
+    assert(hodOutStudent.answer.includes('"found":false'));
+    assert(!hodOutStudent.answer.includes('BBA'));
+
+    const hodOutFaculty = await checkIntent('hod@uni.test', "Check Prof. Pooja Jain's schedule", 'hod_faculty_detail');
+    assert(hodOutFaculty.answer.includes('"found":false'));
+
+    const hodSnooping = await checkIntent('hod@uni.test', 'Show Dr. Anil Kapoor department overview', 'denied');
+    assert(/only share your own records/i.test(hodSnooping.answer));
+  } finally {
+    for (const sid of createdSessions) {
+      await db.query('DELETE FROM chat_sessions WHERE id = $1', [sid]);
+    }
+  }
+});
+
+test('SECURITY: HOD students & faculty detail endpoints enforce strict department isolation', async () => {
+  const csStudents = await api('hod@uni.test', 'GET', '/api/hod/students');
+  const mgStudents = await api('hod2@uni.test', 'GET', '/api/hod/students');
+  assert.strictEqual(csStudents.status, 200);
+  assert.strictEqual(mgStudents.status, 200);
+
+  const riya = csStudents.json.students.find((s) => s.full_name === 'Riya Patel');
+  const nikhil = mgStudents.json.students.find((s) => s.full_name === 'Nikhil Saxena');
+  assert(riya, 'CS HOD must see Riya Patel');
+  assert(nikhil, 'MG HOD must see Nikhil Saxena');
+  assert(!csStudents.json.students.some((s) => s.full_name === 'Nikhil Saxena'));
+  assert(!mgStudents.json.students.some((s) => s.full_name === 'Riya Patel'));
+
+  // Cross-department detail lookups -> 404
+  assert.strictEqual((await api('hod@uni.test', 'GET', `/api/hod/students/${riya.id}`)).status, 200);
+  assert.strictEqual((await api('hod@uni.test', 'GET', `/api/hod/students/${nikhil.id}`)).status, 404);
+  assert.strictEqual((await api('hod2@uni.test', 'GET', `/api/hod/students/${riya.id}`)).status, 404);
+
+  const csFac = await api('hod@uni.test', 'GET', '/api/hod/faculty');
+  const mgFac = await api('hod2@uni.test', 'GET', '/api/hod/faculty');
+  const rahul = csFac.json.faculty.find((f) => f.full_name === 'Prof. Rahul Verma');
+  const pooja = mgFac.json.faculty.find((f) => f.full_name === 'Prof. Pooja Jain');
+  assert.strictEqual((await api('hod@uni.test', 'GET', `/api/hod/faculty/${rahul.id}`)).status, 200);
+  assert.strictEqual((await api('hod@uni.test', 'GET', `/api/hod/faculty/${pooja.id}`)).status, 404);
+  assert.strictEqual((await api('hod2@uni.test', 'GET', `/api/hod/faculty/${rahul.id}`)).status, 404);
+
+  // Non-HOD blocked -> 403
+  assert.strictEqual((await api('teacher@uni.test', 'GET', '/api/hod/students')).status, 403);
+  assert.strictEqual((await api('student1@uni.test', 'GET', '/api/hod/students')).status, 403);
+});

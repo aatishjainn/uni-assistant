@@ -26,24 +26,126 @@ import {
   FileText,
 } from '../components/Icons.jsx';
 
-const PROMPT_CATEGORIES = [
-  {
-    category: 'Study & Explanations',
-    icon: BookOpen,
-    prompts: [
-      { label: 'Explain Database Normalization', query: 'Explain 1NF, 2NF and 3NF with a simple practical example.' },
-      { label: 'Generate 10 Practice MCQs', query: 'Generate 10 multiple-choice questions on Database Management Systems.' },
-    ],
-  },
-  {
-    category: 'My Records & Navigation',
-    icon: Calendar,
-    prompts: [
-      { label: 'Attendance & Next Class', query: 'What is my current attendance percentage and where is my next class?' },
-      { label: 'Campus Directions', query: 'Where is Computer Lab 1 and how do I get there from the main gate?' },
-    ],
-  },
-];
+const getRoleWelcome = (role) => {
+  switch (role) {
+    case 'teacher':
+      return {
+        subtitle:
+          'Check your pending tasks, teaching timetable, weekly attendance sheets, student attendance & marks in your classes, or campus directions.',
+        categories: [
+          {
+            category: 'Teaching & Student Records',
+            icon: Calendar,
+            prompts: [
+              { label: 'All My Pending Tasks', query: 'Are there tasks I need to do?' },
+              { label: 'Student Attendance & Marks', query: "What is Riya Patel's attendance and marks in my subjects?" },
+            ],
+          },
+          {
+            category: 'Attendance & Campus',
+            icon: BookOpen,
+            prompts: [
+              { label: 'Weekly Attendance Status', query: 'Which of my subjects are missing weekly attendance this week?' },
+              { label: 'Campus Directions', query: 'Where is Computer Lab 1 and how do I get there from the main gate?' },
+            ],
+          },
+        ],
+      };
+    case 'hod':
+      return {
+        subtitle:
+          'Review pending actions, faculty workloads & schedules, student attendance & marks in your department, courses, and analytics.',
+        categories: [
+          {
+            category: 'Department & People',
+            icon: Building2,
+            prompts: [
+              { label: 'Pending Actions Summary', query: 'What pending activities, missing attendance, or unscheduled subjects need my attention?' },
+              { label: 'Teacher & Student Lookup', query: "Show Prof. Rahul Verma's schedule and grading tasks, or Riya Patel's attendance and marks." },
+            ],
+          },
+          {
+            category: 'Analytics & Campus',
+            icon: Calendar,
+            prompts: [
+              { label: 'Department Analytics', query: 'Show my department analytics, pass rates, and faculty workload.' },
+              { label: 'Campus Directions', query: 'Where is the Examination Department and how do I reach it from the main gate?' },
+            ],
+          },
+        ],
+      };
+    case 'applicant':
+      return {
+        subtitle:
+          'Track your submitted admission applications, ask about program eligibility, fees, and deadlines, explore campus directions, or practice study topics.',
+        categories: [
+          {
+            category: 'Admissions & Application Status',
+            icon: FileText,
+            prompts: [
+              { label: 'My Application Status', query: 'What is the current status of my admission application?' },
+              { label: 'Programs, Fees & Deadlines', query: 'Which courses are open for admission, and what are the eligibility rules and deadlines?' },
+            ],
+          },
+          {
+            category: 'Campus & Study',
+            icon: Compass,
+            prompts: [
+              { label: 'Campus Directions', query: 'Where is the Administrative Office and how do I get there from the main gate?' },
+              { label: 'Explain a Study Topic', query: 'Explain 1NF, 2NF and 3NF with a simple practical example.' },
+            ],
+          },
+        ],
+      };
+    case 'admin':
+    case 'visitor':
+      return {
+        subtitle:
+          'Ask about admission schedules, departments, published notices, approved university policies, campus directions, or academic concepts.',
+        categories: [
+          {
+            category: 'University Information',
+            icon: Layers,
+            prompts: [
+              { label: 'Admissions & Scholarships', query: 'What courses are open for admission, their fees, and scholarship details?' },
+              { label: 'Campus Directions', query: 'Where is the Library and how do I get there from the main gate?' },
+            ],
+          },
+          {
+            category: 'Study & Explanations',
+            icon: BookOpen,
+            prompts: [
+              { label: 'Explain Database Normalization', query: 'Explain 1NF, 2NF and 3NF with a simple practical example.' },
+              { label: 'Latest Notices', query: 'What are the latest published university notices?' },
+            ],
+          },
+        ],
+      };
+    default:
+      return {
+        subtitle:
+          'I can retrieve your enrolled courses, attendance, exams, timetables, and campus walking directions, or explain academic concepts.',
+        categories: [
+          {
+            category: 'Study & Explanations',
+            icon: BookOpen,
+            prompts: [
+              { label: 'Explain Database Normalization', query: 'Explain 1NF, 2NF and 3NF with a simple practical example.' },
+              { label: 'Generate 10 Practice MCQs', query: 'Generate 10 multiple-choice questions on Database Management Systems.' },
+            ],
+          },
+          {
+            category: 'My Records & Navigation',
+            icon: Calendar,
+            prompts: [
+              { label: 'Attendance & Next Class', query: 'What is my current attendance percentage and where is my next class?' },
+              { label: 'Campus Directions', query: 'Where is Computer Lab 1 and how do I get there from the main gate?' },
+            ],
+          },
+        ],
+      };
+  }
+};
 
 export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onApplicant, onMap }) {
   const [sessions, setSessions] = useState([]);
@@ -51,12 +153,14 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [mode, setMode] = useState('simple');
-  const [agent, setAgent] = useState(false);
+  const [agent, setAgent] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingGradingCount, setPendingGradingCount] = useState(0);
   const [missingAttendanceCount, setMissingAttendanceCount] = useState(0);
+  const [hodPendingCount, setHodPendingCount] = useState(0);
+  const [pendingApplicationsCount, setPendingApplicationsCount] = useState(0);
   const [myApplicationsCount, setMyApplicationsCount] = useState(0);
   const [unseenDecisionsCount, setUnseenDecisionsCount] = useState(0);
   const bottomRef = useRef(null);
@@ -81,6 +185,16 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
         setPendingGradingCount(g.pending_count || 0);
         setMissingAttendanceCount(a.missing_count || 0);
       });
+    } else if (user.role === 'hod') {
+      api
+        .hodPending()
+        .then((p) => setHodPendingCount(p.total_pending_count || 0))
+        .catch(() => {});
+    } else if (user.role === 'admin') {
+      api
+        .adminAdmissionApplications({ status: 'pending' })
+        .then((r) => setPendingApplicationsCount(r.counts?.pending || 0))
+        .catch(() => {});
     } else if (user.role === 'applicant') {
       api
         .myAdmissionApplications()
@@ -200,6 +314,61 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
     visitor: 'bg-slate-800 text-slate-300 border-slate-700',
   }[user.role] || 'bg-slate-800 text-slate-300 border-slate-700';
 
+  const rolePortal =
+    user.role === 'admin' && onAdmin
+      ? {
+          label: 'Admin Control Panel',
+          shortLabel: 'Admin Console',
+          sub: 'Users, admissions, docs & analytics',
+          onClick: onAdmin,
+          icon: ShieldCheck,
+          badge: pendingApplicationsCount,
+          headerClass: 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800',
+          sideClass: 'bg-rose-500/10 border-rose-500/25 hover:bg-rose-500/20 text-white',
+          sideIconClass: 'text-rose-400',
+          badgeClass: 'bg-rose-500 text-white',
+        }
+      : user.role === 'hod' && onHod
+      ? {
+          label: 'HOD Department Portal',
+          shortLabel: 'HOD Portal',
+          sub: 'Pending actions, faculty & reports',
+          onClick: onHod,
+          icon: Building2,
+          badge: hodPendingCount,
+          headerClass: 'border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-800',
+          sideClass: 'bg-purple-500/10 border-purple-500/25 hover:bg-purple-500/20 text-white',
+          sideIconClass: 'text-purple-400',
+          badgeClass: 'bg-purple-500 text-white',
+        }
+      : user.role === 'teacher' && onTeacher
+      ? {
+          label: 'Teacher Portal',
+          shortLabel: 'Teacher Portal',
+          sub: 'Grading tasks, attendance & schedule',
+          onClick: () => onTeacher('Grading'),
+          icon: GraduationCap,
+          badge: pendingGradingCount + missingAttendanceCount,
+          headerClass: 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800',
+          sideClass: 'bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/20 text-white',
+          sideIconClass: 'text-emerald-400',
+          badgeClass: 'bg-amber-500 text-slate-950',
+        }
+      : user.role === 'applicant' && onApplicant
+      ? {
+          label: 'Admissions Portal',
+          shortLabel: 'Admissions Portal',
+          sub: 'Apply online & track application status',
+          onClick: () => onApplicant(unseenDecisionsCount > 0 ? 'Status' : 'Apply'),
+          icon: FileText,
+          badge: unseenDecisionsCount,
+          headerClass: 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900',
+          sideClass: 'bg-amber-500/10 border-amber-500/25 hover:bg-amber-500/20 text-white',
+          sideIconClass: 'text-amber-400',
+          badgeClass: 'bg-amber-500 text-slate-950',
+        }
+      : null;
+
   return (
     <div className="h-full flex bg-slate-50 overflow-hidden">
       {/* Sidebar Navigation */}
@@ -216,8 +385,8 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-white tracking-tight leading-none">Apex University</div>
-                <div className="text-[10px] text-slate-400 font-medium tracking-wide">Smart Assistant</div>
+                <div className="text-xs font-bold text-white tracking-tight leading-none">University Smart Assistant</div>
+                <div className="text-[10px] text-slate-400 font-medium tracking-wide">Institutional Portal</div>
               </div>
             </div>
             <button
@@ -234,6 +403,55 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           >
             <Plus className="w-4 h-4 text-indigo-400" />
             <span>New Conversation</span>
+          </button>
+        </div>
+
+        {/* Workspace Portals (always visible above chat history) */}
+        <div className="p-3 border-b border-slate-800/60 space-y-1.5">
+          <div className="px-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+            Portals
+          </div>
+
+          {rolePortal && (() => {
+            const PortalIcon = rolePortal.icon;
+            return (
+              <button
+                type="button"
+                onClick={() => { setSidebarOpen(false); rolePortal.onClick(); }}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-all text-left cursor-pointer ${rolePortal.sideClass}`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <PortalIcon className={`w-4 h-4 shrink-0 ${rolePortal.sideIconClass}`} />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold truncate">{rolePortal.label}</span>
+                    <span className="block text-[10px] text-slate-400 truncate">{rolePortal.sub}</span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {rolePortal.badge > 0 && (
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${rolePortal.badgeClass}`}>
+                      {rolePortal.badge}
+                    </span>
+                  )}
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                </span>
+              </button>
+            );
+          })()}
+
+          <button
+            type="button"
+            onClick={() => { setSidebarOpen(false); onMap(); }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900/60 hover:bg-slate-800/80 text-slate-200 hover:text-white transition-all text-left cursor-pointer"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Compass className="w-4 h-4 text-indigo-400 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold truncate">Campus Map & Wayfinding</span>
+                <span className="block text-[10px] text-slate-400 truncate">Buildings, floor plans & routes</span>
+              </span>
+            </span>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           </button>
         </div>
 
@@ -278,7 +496,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           )}
         </nav>
 
-        {/* User Profile & Portal Links */}
+        {/* User Profile & Sign Out */}
         <div className="p-3 border-t border-slate-800/80 bg-slate-950/60 space-y-2 text-xs">
           <div className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-slate-900/70 border border-slate-800/60">
             <div className="min-w-0 mr-2">
@@ -290,93 +508,13 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-1">
-            <button
-              onClick={() => { setSidebarOpen(false); onMap(); }}
-              className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors text-left"
-            >
-              <Compass className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Campus Map & Wayfinding</span>
-            </button>
-
-            {user.role === 'admin' && (
-              <button
-                onClick={() => { setSidebarOpen(false); onAdmin(); }}
-                className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors text-left"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
-                <span>Admin Control Panel</span>
-              </button>
-            )}
-
-            {user.role === 'hod' && onHod && (
-              <button
-                onClick={() => { setSidebarOpen(false); onHod(); }}
-                className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors text-left"
-              >
-                <Building2 className="w-3.5 h-3.5 text-purple-400" />
-                <span>HOD Department Portal</span>
-              </button>
-            )}
-
-            {user.role === 'teacher' && onTeacher && (
-              <>
-                <button
-                  onClick={() => { setSidebarOpen(false); onTeacher('Grading'); }}
-                  className="flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors text-left"
-                >
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Faculty Grading Portal</span>
-                  </span>
-                  {pendingGradingCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold leading-none">
-                      {pendingGradingCount}
-                    </span>
-                  )}
-                </button>
-                <button
-                  onClick={() => { setSidebarOpen(false); onTeacher('Attendance'); }}
-                  className="flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors text-left"
-                >
-                  <span className="flex items-center gap-2">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Weekly Attendance</span>
-                  </span>
-                  {missingAttendanceCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
-                      {missingAttendanceCount}
-                    </span>
-                  )}
-                </button>
-              </>
-            )}
-
-            {user.role === 'applicant' && onApplicant && (
-              <button
-                onClick={() => { setSidebarOpen(false); onApplicant('Apply'); }}
-                className="flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors text-left"
-              >
-                <span className="flex items-center gap-2">
-                  <FileText className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Admission Application</span>
-                </span>
-                {unseenDecisionsCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold leading-none">
-                    {unseenDecisionsCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              onClick={onLogout}
-              className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-900/50 transition-colors text-left"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign out</span>
-            </button>
-          </div>
+          <button
+            onClick={onLogout}
+            className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-900/50 transition-colors text-left cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out</span>
+          </button>
         </div>
       </aside>
 
@@ -407,8 +545,38 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
             </div>
           </div>
 
-          {/* Controls: Mode Switch & Agent Mode Toggle */}
+          {/* Controls: Quick Portal Links, Agent Mode & Detail Switcher */}
           <div className="flex items-center gap-2">
+            {rolePortal && (() => {
+              const PortalIcon = rolePortal.icon;
+              return (
+                <button
+                  type="button"
+                  onClick={rolePortal.onClick}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all shadow-2xs cursor-pointer ${rolePortal.headerClass}`}
+                >
+                  <PortalIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{rolePortal.shortLabel}</span>
+                  <span className="sm:hidden">Portal</span>
+                  {rolePortal.badge > 0 && (
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${rolePortal.badgeClass}`}>
+                      {rolePortal.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
+
+            <button
+              type="button"
+              onClick={() => onMap()}
+              title="Open Campus Map & Wayfinding"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-indigo-700 px-2.5 py-1.5 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+            >
+              <Compass className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <span className="hidden md:inline">Campus Map</span>
+            </button>
+
             {/* Agent Mode Switch */}
             <button
               onClick={() => setAgent(!agent)}
@@ -530,7 +698,9 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
               </div>
             )}
 
-            {messages.length === 0 && !loading && (
+            {messages.length === 0 && !loading && (() => {
+              const welcome = getRoleWelcome(user.role);
+              return (
               <div className="pt-8 pb-4 text-center">
                 <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 mb-3 shadow-2xs">
                   <Sparkles className="w-6 h-6" />
@@ -539,12 +709,12 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                   Welcome, {user.full_name.split(' ')[0]}
                 </h2>
                 <p className="text-xs text-slate-500 max-w-md mx-auto mb-8">
-                  I can retrieve your enrolled courses, attendance, exams, timetables, and campus walking directions, or explain academic concepts.
+                  {welcome.subtitle}
                 </p>
 
                 {/* Categorized Suggestions */}
                 <div className="grid sm:grid-cols-2 gap-3 text-left">
-                  {PROMPT_CATEGORIES.map((cat, idx) => (
+                  {welcome.categories.map((cat, idx) => (
                     <div key={idx} className="space-y-2">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1">
                         <cat.icon className="w-3.5 h-3.5 text-indigo-500" />
@@ -571,7 +741,8 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                   ))}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {messages.map((m, i) => (
               <MessageBubble

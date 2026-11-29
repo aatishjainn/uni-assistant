@@ -35,6 +35,31 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+async function downloadFile(path, fallbackFilename, defaultError = 'Failed to download file') {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let res;
+  try {
+    res = await fetch('/api' + path, { headers });
+  } catch {
+    throw new ApiError('Cannot reach the server. Is the backend running?', 0);
+  }
+  if (!res.ok) {
+    if (res.status === 401 && token) {
+      setToken(null);
+      window.dispatchEvent(new Event('auth-expired'));
+    }
+    let data = null;
+    try { data = await res.json(); } catch { /* ignore */ }
+    throw new ApiError((data && data.error) || defaultError, res.status, data);
+  }
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return { blob: await res.blob(), filename: match ? match[1] : fallbackFilename };
+}
+
 export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   register: (full_name, email, password) => request('/auth/register', { method: 'POST', body: { full_name, email, password } }),
@@ -50,6 +75,9 @@ export const api = {
   // ---- HOD department assistant & portal ----
   hodOverview: () => request('/hod/overview'),
   hodFaculty: () => request('/hod/faculty'),
+  hodFacultyDetail: (id) => request(`/hod/faculty/${id}`),
+  hodStudents: (q = '') => request(`/hod/students${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  hodStudentDetail: (id) => request(`/hod/students/${id}`),
   hodCourses: () => request('/hod/courses'),
   hodScheduleExams: () => request('/hod/schedule-exams'),
   hodPending: () => request('/hod/pending'),
@@ -58,10 +86,8 @@ export const api = {
   createHodNotice: (fields) => request('/hod/notices', { method: 'POST', body: fields }),
   toggleHodNotice: (id, is_published) => request(`/hod/notices/${id}`, { method: 'PATCH', body: { is_published } }),
   hodReport: () => request('/hod/report'),
-  hodReportCsvUrl: () => {
-    const t = getToken();
-    return `/api/hod/report/csv${t ? `?token=${encodeURIComponent(t)}` : ''}`;
-  },
+  downloadHodReportCsv: () =>
+    downloadFile('/hod/report/csv', 'department-report.csv', 'Failed to download department report CSV'),
   hodClassrooms: () => request('/hod/classrooms'),
   assignHodExamRoom: (id, classroom_id) => request(`/hod/examinations/${id}/classroom`, { method: 'PATCH', body: { classroom_id } }),
   assignHodExamGrading: (id, faculty_id) => request(`/hod/examinations/${id}/grading-assignee`, { method: 'PATCH', body: { faculty_id } }),

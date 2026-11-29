@@ -1,16 +1,19 @@
 const router = require('express').Router();
 const crypto = require('crypto');
 const { z } = require('zod');
+const config = require('../config');
 const db = require('../db');
 const audit = require('../audit');
+const time = require('../services/time');
 const asyncHandler = require('../middleware/asyncHandler');
 const { authenticate, requireRole } = require('../middleware/auth');
 
 const emptyToNull = (v) => (typeof v === 'string' && v.trim() === '' ? null : v);
 const bad = (res, msg) => res.status(400).json({ error: msg });
 
-// Public: courses currently open for admission
+// Public: courses currently open for admission (approved and deadline not passed)
 router.get('/courses', asyncHandler(async (req, res) => {
+  const today = time.nowInTz(config.tz).date;
   const { rows } = await db.query(
     `SELECT a.id AS admission_id, c.id AS course_id, c.course_name, c.duration_years,
             d.department_name, a.eligibility,
@@ -20,7 +23,9 @@ router.get('/courses', asyncHandler(async (req, res) => {
        JOIN courses c ON c.id = a.course_id
        JOIN departments d ON d.id = c.department_id
       WHERE a.status = 'approved'
-      ORDER BY c.course_name`
+        AND (a.application_deadline IS NULL OR a.application_deadline >= $1::date)
+      ORDER BY c.course_name`,
+    [today]
   );
   res.json({ courses: rows });
 }));
@@ -84,9 +89,13 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
   if (!parsed.success) return bad(res, parsed.error.issues[0].message);
   const f = parsed.data;
 
+  const today = time.nowInTz(config.tz).date;
+
   // Verify course is open for admission
   const admRes = await db.query(
-    `SELECT a.id, a.status, a.application_deadline, c.course_name
+    `SELECT a.id, a.status,
+            to_char(a.application_deadline, 'YYYY-MM-DD') AS application_deadline,
+            c.course_name
        FROM admissions a
        JOIN courses c ON c.id = a.course_id
       WHERE a.course_id = $1`,
@@ -96,7 +105,7 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
   if (!adm || adm.status !== 'approved') {
     return bad(res, 'Admissions are not currently open for the selected course');
   }
-  if (adm.application_deadline && new Date(adm.application_deadline) < new Date(new Date().toISOString().slice(0, 10))) {
+  if (adm.application_deadline && adm.application_deadline < today) {
     return bad(res, `The application deadline for ${adm.course_name} has passed`);
   }
 
@@ -111,7 +120,7 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
     return res.status(409).json({ error: `You already have an active application for ${adm.course_name}` });
   }
 
-  const year = new Date().getFullYear();
+  const year = today.slice(0, 4);
   const suffix = String(crypto.randomInt(100000, 999999));
   const applicationNumber = `APP-${year}-${suffix}`;
 

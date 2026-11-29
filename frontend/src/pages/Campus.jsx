@@ -22,15 +22,34 @@ import {
 
 const CENTER = [23.2602, 77.413];
 
-const splitLabel = (name) => {
-  if (name.length <= 12 || !name.includes(' ')) return [name];
-  const mid = name.length / 2;
-  let best = -1;
-  [...name].forEach((ch, i) => {
-    if (ch === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
-  });
-  return [name.slice(0, best), name.slice(best + 1)];
+const splitLabel = (name, maxLen = 13) => {
+  const words = name.split(' ');
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if (cur.length + 1 + w.length <= maxLen) cur += ' ' + w;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
 };
+
+function getRoomTheme(name = '') {
+  const s = name.toLowerCase();
+  if (/restroom/.test(s)) return { fill: '#ecfeff', stroke: '#0ea5e9', badge: 'WC' };
+  if (/cafeteria/.test(s)) return { fill: '#fffbeb', stroke: '#f59e0b', badge: 'CAFE' };
+  if (/lab|studio|server|robotics/.test(s)) return { fill: '#eef2ff', stroke: '#6366f1', badge: 'LAB' };
+  if (/library|reading|study|lounge/.test(s)) return { fill: '#ecfdf5', stroke: '#10b981', badge: 'STUDY' };
+  if (/seminar|hall|conference|common|sports/.test(s)) return { fill: '#f0fdfa', stroke: '#14b8a6', badge: 'HALL' };
+  if (/office|hod|head|department|staff|faculty|admissions|helpdesk|support|cell|medical|bookstore|reprographics/.test(s)) {
+    return { fill: '#f5f3ff', stroke: '#8b5cf6', badge: 'OFFICE' };
+  }
+  return { fill: '#eff6ff', stroke: '#3b82f6', badge: 'CLASS' };
+}
 
 // ---------------------------------------------------------------- floor plan (drawn from graph)
 function FloorPlan({ plan, route, from, to, onPick }) {
@@ -43,11 +62,24 @@ function FloorPlan({ plan, route, from, to, onPick }) {
   }
 
   const byId = new Map(plan.nodes.map((n) => [n.id, n]));
-  const pad = 10;
-  const minX = Math.min(...plan.nodes.map((n) => n.x)) - pad;
-  const maxX = Math.max(...plan.nodes.map((n) => n.x)) + pad;
-  const minY = Math.min(...plan.nodes.map((n) => n.y)) - pad;
-  const maxY = Math.max(...plan.nodes.map((n) => n.y)) + pad;
+  const xs = plan.nodes.map((n) => n.x);
+  const ys = plan.nodes.map((n) => n.y);
+  const padX = 11;
+  const padY = 8;
+  const minX = Math.min(...xs) - padX;
+  const maxX = Math.max(...xs) + padX;
+  const minY = Math.min(...ys) - padY;
+  const maxY = Math.max(...ys) + padY;
+
+  const shellX = Math.min(...xs) - 7;
+  const shellW = Math.max(...xs) - Math.min(...xs) + 14;
+  const shellY = Math.min(...ys) - 5.2;
+  const shellH = Math.max(...ys) - Math.min(...ys) + 10.4;
+
+  const junctions = plan.nodes.filter((n) => n.type === 'junction' || n.type === 'stairs' || n.type === 'lift');
+  const corridorY = junctions.length ? junctions.reduce((s, n) => s + n.y, 0) / junctions.length : 15;
+  const corrLeft = junctions.length ? Math.min(...junctions.map((n) => n.x)) - 2.6 : shellX + 2;
+  const corrRight = junctions.length ? Math.max(...junctions.map((n) => n.x)) + 2.6 : shellX + shellW - 2;
 
   const runs = [];
   if (route) {
@@ -66,114 +98,365 @@ function FloorPlan({ plan, route, from, to, onPick }) {
   const isTo = (n) => to && n.id === to.id;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-      <svg
-        viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
-        className="w-full h-auto max-h-[460px] bg-slate-50/40"
-        role="img"
-        aria-label={`Floor layout: ${plan.building.name}, ${plan.floor_label}`}
-      >
-        {/* Walkable corridors */}
-        {plan.edges.map((e, i) => {
-          const a = byId.get(e.a);
-          const b = byId.get(e.b);
-          return a && b ? (
-            <line
-              key={i}
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke="#e2e8f0"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-          ) : null;
-        })}
+    <div className="space-y-2.5">
+      <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
+        <svg
+          viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
+          className="w-full h-auto max-h-[480px] bg-slate-50"
+          role="img"
+          aria-label={`Floor layout: ${plan.building.name}, ${plan.floor_label}`}
+        >
+          <defs>
+            <pattern id="blueprint-grid" width="4" height="4" patternUnits="userSpaceOnUse">
+              <path d="M 4 0 L 0 0 0 4" fill="none" stroke="#e2e8f0" strokeWidth="0.16" />
+            </pattern>
+          </defs>
 
-        {/* Active route path */}
-        {runs.map((run, i) => (
-          <polyline
-            key={i}
-            points={run.map((n) => `${n.x},${n.y}`).join(' ')}
-            fill="none"
-            stroke="#4f46e5"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray="2 1"
+          {/* Subtle CAD blueprint grid */}
+          <rect x={minX} y={minY} width={maxX - minX} height={maxY - minY} fill="url(#blueprint-grid)" />
+
+          {/* Building outer architectural footprint */}
+          <rect
+            x={shellX}
+            y={shellY}
+            width={shellW}
+            height={shellH}
+            rx="1.6"
+            fill="#ffffff"
+            fillOpacity="0.92"
+            stroke="#334155"
+            strokeWidth="0.6"
           />
-        ))}
+          <rect
+            x={shellX + 0.55}
+            y={shellY + 0.55}
+            width={shellW - 1.1}
+            height={shellH - 1.1}
+            rx="1.2"
+            fill="none"
+            stroke="#cbd5e1"
+            strokeWidth="0.22"
+          />
 
-        {/* Rooms and Nodes */}
-        {plan.nodes.map((n) => {
-          if (n.type === 'junction') return null;
-          const clickable = n.type === 'room' || n.type === 'entrance';
-          const fill = isTo(n)
-            ? '#fee2e2'
-            : isFrom(n)
-            ? '#dcfce7'
-            : n.type === 'room'
-            ? '#ffffff'
-            : '#fef3c7';
+          {/* Main floor corridor band */}
+          <rect
+            x={corrLeft}
+            y={corridorY - 2.6}
+            width={corrRight - corrLeft}
+            height="5.2"
+            rx="1"
+            fill="#f1f5f9"
+            stroke="#cbd5e1"
+            strokeWidth="0.25"
+          />
+          <line
+            x1={corrLeft + 2}
+            y1={corridorY}
+            x2={corrRight - 2}
+            y2={corridorY}
+            stroke="#cbd5e1"
+            strokeWidth="0.22"
+            strokeDasharray="1.2 1.2"
+          />
+          <text
+            x={(corrLeft + corrRight) / 2}
+            y={corridorY + 0.5}
+            fontSize="1.35"
+            textAnchor="middle"
+            fill="#94a3b8"
+            letterSpacing="0.5"
+            fontWeight="600"
+          >
+            MAIN CORRIDOR
+          </text>
 
-          const stroke = isTo(n)
-            ? '#ef4444'
-            : isFrom(n)
-            ? '#22c55e'
-            : n.type === 'entrance'
-            ? '#d97706'
-            : '#94a3b8';
+          {/* Doorway connectors & graph edges */}
+          {plan.edges.map((e, i) => {
+            const a = byId.get(e.a);
+            const b = byId.get(e.b);
+            return a && b ? (
+              <line
+                key={i}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke="#cbd5e1"
+                strokeWidth="0.85"
+                strokeLinecap="round"
+              />
+            ) : null;
+          })}
 
-          const lines = clickable ? splitLabel(n.name) : [n.type === 'lift' ? 'Lift' : 'Stairs'];
-          const small = n.type === 'stairs' || n.type === 'lift';
-          const w = small ? 4.5 : 12;
-          const h = small ? 4.5 : 6.5;
+          {/* Active route path (halo + dashed path) */}
+          {runs.map((run, i) => (
+            <g key={i}>
+              <polyline
+                points={run.map((n) => `${n.x},${n.y}`).join(' ')}
+                fill="none"
+                stroke="#a5b4fc"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.7"
+              />
+              <polyline
+                points={run.map((n) => `${n.x},${n.y}`).join(' ')}
+                fill="none"
+                stroke="#4338ca"
+                strokeWidth="1.05"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray="1.8 0.9"
+              />
+            </g>
+          ))}
 
-          return (
-            <g
-              key={n.id}
-              onClick={clickable ? () => onPick(n) : undefined}
-              className={clickable ? 'cursor-pointer group' : ''}
-              role={clickable ? 'button' : undefined}
-              tabIndex={clickable ? 0 : undefined}
-            >
-              <title>{n.name} (Click to set as destination)</title>
-              {n.type === 'entrance' ? (
-                <circle cx={n.x} cy={n.y} r="2.5" fill={fill} stroke={stroke} strokeWidth="0.5" />
-              ) : (
+          {/* Compass & Floor Title Stamp inside frame */}
+          <g transform={`translate(${shellX + shellW - 3.6}, ${shellY + 2.3})`}>
+            <circle cx="0" cy="0" r="1.65" fill="#f8fafc" stroke="#94a3b8" strokeWidth="0.22" />
+            <path d="M 0 -1.1 L 0.5 0.6 L 0 0.2 L -0.5 0.6 Z" fill="#475569" />
+            <text x="0" y="2.6" fontSize="1.05" textAnchor="middle" fill="#64748b" fontWeight="700">
+              N
+            </text>
+          </g>
+          <text
+            x={shellX + 1.6}
+            y={shellY - 1.1}
+            fontSize="1.65"
+            fill="#334155"
+            fontWeight="700"
+          >
+            {plan.building.name.toUpperCase()} &middot; {plan.floor_label.toUpperCase()}
+          </text>
+
+          {/* Rooms, Stairs, Lift & Entrance */}
+          {plan.nodes.map((n) => {
+            if (n.type === 'junction') return null;
+            const clickable = n.type === 'room' || n.type === 'entrance';
+            const theme = getRoomTheme(n.name);
+            const selectedFrom = isFrom(n);
+            const selectedTo = isTo(n);
+
+            const fill = selectedTo
+              ? '#fee2e2'
+              : selectedFrom
+              ? '#dcfce7'
+              : n.type === 'room'
+              ? theme.fill
+              : n.type === 'entrance'
+              ? '#fef3c7'
+              : '#f8fafc';
+
+            const stroke = selectedTo
+              ? '#dc2626'
+              : selectedFrom
+              ? '#16a34a'
+              : n.type === 'entrance'
+              ? '#d97706'
+              : n.type === 'room'
+              ? theme.stroke
+              : '#64748b';
+
+            if (n.type === 'stairs' || n.type === 'lift') {
+              const s = 5;
+              return (
+                <g key={n.id}>
+                  <title>{n.name}</title>
+                  <rect
+                    x={n.x - s / 2}
+                    y={n.y - s / 2}
+                    width={s}
+                    height={s}
+                    rx="0.7"
+                    fill="#f8fafc"
+                    stroke="#475569"
+                    strokeWidth="0.38"
+                  />
+                  {n.type === 'stairs' ? (
+                    <g stroke="#475569" strokeWidth="0.28">
+                      <line x1={n.x - 1.7} y1={n.y - 1.2} x2={n.x + 1.7} y2={n.y - 1.2} />
+                      <line x1={n.x - 1.7} y1={n.y - 0.4} x2={n.x + 1.7} y2={n.y - 0.4} />
+                      <line x1={n.x - 1.7} y1={n.y + 0.4} x2={n.x + 1.7} y2={n.y + 0.4} />
+                      <line x1={n.x - 1.7} y1={n.y + 1.2} x2={n.x + 1.7} y2={n.y + 1.2} />
+                    </g>
+                  ) : (
+                    <g>
+                      <rect
+                        x={n.x - 1.4}
+                        y={n.y - 1.4}
+                        width="2.8"
+                        height="2.8"
+                        rx="0.3"
+                        fill="#e0e7ff"
+                        stroke="#4f46e5"
+                        strokeWidth="0.28"
+                      />
+                      <path d={`M ${n.x - 0.55} ${n.y - 0.1} L ${n.x} ${n.y - 0.85} L ${n.x + 0.55} ${n.y - 0.1} Z`} fill="#4338ca" />
+                      <path d={`M ${n.x - 0.55} ${n.y + 0.2} L ${n.x} ${n.y + 0.95} L ${n.x + 0.55} ${n.y + 0.2} Z`} fill="#4338ca" />
+                    </g>
+                  )}
+                  <text
+                    x={n.x}
+                    y={n.y + s / 2 + 1.8}
+                    fontSize="1.35"
+                    textAnchor="middle"
+                    fill="#334155"
+                    fontWeight="600"
+                  >
+                    {n.type === 'lift' ? 'LIFT' : 'STAIRS'}
+                  </text>
+                </g>
+              );
+            }
+
+            if (n.type === 'entrance') {
+              return (
+                <g
+                  key={n.id}
+                  onClick={() => onPick(n)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onPick(n);
+                    }
+                  }}
+                  className="cursor-pointer group"
+                  role="button"
+                  tabIndex={0}
+                >
+                  <title>{n.name} (Click to select)</title>
+                  <rect
+                    x={n.x - 4.8}
+                    y={n.y - 2.2}
+                    width="9.6"
+                    height="4.4"
+                    rx="1"
+                    fill={fill}
+                    stroke={stroke}
+                    strokeWidth="0.45"
+                    className="group-hover:stroke-indigo-600"
+                  />
+                  <text
+                    x={n.x}
+                    y={n.y + 0.45}
+                    fontSize="1.35"
+                    textAnchor="middle"
+                    fill="#92400e"
+                    fontWeight="700"
+                  >
+                    ENTRANCE FOYER
+                  </text>
+                  {(selectedFrom || selectedTo) && (
+                    <circle cx={n.x + 3.8} cy={n.y - 1.3} r="0.95" fill={selectedTo ? '#dc2626' : '#16a34a'} />
+                  )}
+                </g>
+              );
+            }
+
+            const w = 11.4;
+            const h = 7.4;
+            const lines = splitLabel(n.name, 14);
+            const doorY = n.y < corridorY ? n.y + h / 2 : n.y - h / 2;
+            const startTextY = n.y - ((lines.length - 1) * 1.65) / 2 + 0.45;
+
+            return (
+              <g
+                key={n.id}
+                onClick={() => onPick(n)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onPick(n);
+                  }
+                }}
+                className="cursor-pointer group"
+                role="button"
+                tabIndex={0}
+              >
+                <title>{n.name} (Click to set as start/destination)</title>
                 <rect
                   x={n.x - w / 2}
                   y={n.y - h / 2}
                   width={w}
                   height={h}
-                  rx="0.9"
+                  rx="0.7"
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth="0.5"
+                  strokeWidth={selectedFrom || selectedTo ? '0.65' : '0.42'}
                   className="transition-colors group-hover:stroke-indigo-600"
                 />
-              )}
-              {lines.map((t, i) => (
-                <text
-                  key={i}
-                  x={n.x}
-                  y={n.y + h / 2 + 2.4 + i * 2}
-                  fontSize="1.7"
-                  textAnchor="middle"
-                  fill="#1e293b"
-                  fontWeight={isTo(n) || isFrom(n) ? 'bold' : 'normal'}
-                >
-                  {t}
-                </text>
-              ))}
-              {(isFrom(n) || isTo(n)) && (
-                <circle cx={n.x} cy={n.y} r="1.4" fill={isTo(n) ? '#dc2626' : '#16a34a'} />
-              )}
-            </g>
-          );
-        })}
-      </svg>
+                {/* Doorway threshold on corridor wall */}
+                <line
+                  x1={n.x - 1.4}
+                  y1={doorY}
+                  x2={n.x + 1.4}
+                  y2={doorY}
+                  stroke="#ffffff"
+                  strokeWidth="0.7"
+                />
+                <line
+                  x1={n.x - 1.2}
+                  y1={doorY}
+                  x2={n.x + 1.2}
+                  y2={doorY}
+                  stroke={stroke}
+                  strokeWidth="0.25"
+                  strokeDasharray="0.5 0.35"
+                />
+
+                {lines.map((t, i) => (
+                  <text
+                    key={i}
+                    x={n.x}
+                    y={startTextY + i * 1.65}
+                    fontSize="1.35"
+                    textAnchor="middle"
+                    fill="#0f172a"
+                    fontWeight={selectedTo || selectedFrom ? '700' : '600'}
+                  >
+                    {t}
+                  </text>
+                ))}
+
+                {(selectedFrom || selectedTo) && (
+                  <g transform={`translate(${n.x + w / 2 - 1.2}, ${n.y - h / 2 + 1.2})`}>
+                    <circle cx="0" cy="0" r="1.05" fill={selectedTo ? '#dc2626' : '#16a34a'} />
+                    <text x="0" y="0.42" fontSize="1.15" textAnchor="middle" fill="#ffffff" fontWeight="700">
+                      {selectedTo ? 'D' : 'S'}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Room Category Legend */}
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 px-1">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-blue-500 bg-blue-50" /> Classrooms
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-indigo-500 bg-indigo-50" /> Labs &amp; Studios
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-violet-500 bg-violet-50" /> Offices &amp; Helpdesks
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-emerald-500 bg-emerald-50" /> Library &amp; Study
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-teal-500 bg-teal-50" /> Halls &amp; Common
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-amber-500 bg-amber-50" /> Cafeteria / Entrance
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded border border-sky-500 bg-sky-50" /> Restrooms
+        </span>
+      </div>
     </div>
   );
 }
@@ -216,12 +499,18 @@ export default function Campus({ initial = {}, onBack }) {
           }
         };
 
+        let pickedFloor = false;
+        const hasFloor = (buildingId) => b.buildings.some((x) => x.id === buildingId && x.place_count > 0);
+
         if (initial.at) {
           const here = await lookup(initial.at);
           if (here) {
             setFrom(here);
             setYouAreHere(here);
-            setFloorSel({ buildingId: here.building_id, floor: here.floor });
+            if (hasFloor(here.building_id)) {
+              setFloorSel({ buildingId: here.building_id, floor: here.floor });
+              pickedFloor = true;
+            }
           } else setError('Scanned QR code was not recognised.');
         }
         if (initial.from) setFrom(await lookup(initial.from));
@@ -229,12 +518,19 @@ export default function Campus({ initial = {}, onBack }) {
           const dest = await lookup(initial.to);
           if (dest) {
             setTo(dest);
-            if (!initial.at && !initial.from) setFloorSel({ buildingId: dest.building_id, floor: dest.floor });
+            if (!pickedFloor && hasFloor(dest.building_id)) {
+              setFloorSel({ buildingId: dest.building_id, floor: dest.floor });
+              pickedFloor = true;
+            }
           }
         }
         if (!initial.at && !initial.from && initial.to) {
           const gate = p.places.find((x) => x.qr_code === 'QR-GATE');
           if (gate) setFrom(gate);
+        }
+        if (!pickedFloor) {
+          const firstBldg = b.buildings.find((x) => x.place_count > 0 && x.floors?.length);
+          if (firstBldg) setFloorSel({ buildingId: firstBldg.id, floor: firstBldg.floors[0] });
         }
       } catch (e) {
         setError(e.message);
@@ -270,7 +566,8 @@ export default function Campus({ initial = {}, onBack }) {
       .then((r) => {
         if (cancelled) return;
         setRoute(r);
-        setFloorSel({ buildingId: r.from.building_id, floor: r.from.floor });
+        const firstFloorNode = r.path.find((n) => buildings.some((b) => b.id === n.building_id && b.place_count > 0)) || r.to;
+        if (firstFloorNode) setFloorSel({ buildingId: firstFloorNode.building_id, floor: firstFloorNode.floor });
       })
       .catch((e) => {
         if (!cancelled) {
@@ -362,10 +659,13 @@ export default function Campus({ initial = {}, onBack }) {
     }
   }, [buildings, route, viewTab]);
 
+  const floorBuildings = useMemo(() => buildings.filter((b) => b.place_count > 0), [buildings]);
+
   const stops = useMemo(() => {
     if (!route) return [];
     const out = [];
     route.path.forEach((n) => {
+      if (!floorBuildings.some((b) => b.id === n.building_id)) return;
       const last = out[out.length - 1];
       if (!last || last.buildingId !== n.building_id || last.floor !== n.floor) {
         out.push({
@@ -376,7 +676,7 @@ export default function Campus({ initial = {}, onBack }) {
       }
     });
     return out;
-  }, [route]);
+  }, [route, floorBuildings]);
 
   const floorsOf = (b) => buildings.find((x) => x.id === b)?.floors || [];
   const swap = () => {
@@ -649,7 +949,7 @@ export default function Campus({ initial = {}, onBack }) {
                     }}
                   >
                     <option value="" disabled>Select building…</option>
-                    {buildings.map((b) => (
+                    {floorBuildings.map((b) => (
                       <option key={b.id} value={b.id}>{b.name}</option>
                     ))}
                   </select>

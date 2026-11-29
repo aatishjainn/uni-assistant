@@ -119,7 +119,7 @@ class AnswerRequest(BaseModel):
     history: list[HistoryItem] = []
     data: dict | list
     user: UserContext
-    kind: Literal["personal", "public_records", "documents", "department_records"] = "personal"
+    kind: Literal["personal", "public_records", "documents", "department_records", "department_people", "teacher_student_records"] = "personal"
 
 
 def clean_place(value) -> str | None:

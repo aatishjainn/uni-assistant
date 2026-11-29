@@ -2,7 +2,9 @@
 //  - lists the roles allowed to use it (checked by the backend, never by the AI)
 //  - personal tools only read data belonging to the signed-in user (ctx.user.id comes from the verified token)
 //  - public tools return approved, university-wide records anyone may ask about
+const db = require('../db');
 const records = require('../services/records');
+const faculty = require('../services/faculty');
 const hod = require('../services/hod');
 const { DAY_NAMES } = require('../services/time');
 const campus = require('../services/campus');
@@ -97,6 +99,94 @@ const registry = {
         ...(place ? { _ui: { map: { to: place.id } } } : {}) };
     },
   },
+  teacher_grading_tasks: {
+    kind: 'personal', personal: true, roles: ['teacher'],
+    description: "Assigned exam grading tasks and marks-entry progress only for the signed-in teacher (does not include weekly attendance).",
+    run: async ({ user }) => {
+      const res = await faculty.getGradingTasks(user.id);
+      return { pending_count: res.pending_count, exams: res.exams };
+    },
+  },
+  teacher_weekly_attendance: {
+    kind: 'personal', personal: true, roles: ['teacher'],
+    description: "Current week attendance sheet submission status (submitted vs. missing subjects) for the signed-in teacher.",
+    run: async ({ user }) => {
+      const res = await faculty.getAttendanceSheets(user.id);
+      return { week_start: res.week_start, missing_count: res.missing_count, sheets: res.sheets };
+    },
+  },
+  teacher_pending_tasks: {
+    kind: 'personal', personal: true, roles: ['teacher'],
+    description: "All pending tasks for the signed-in teacher: BOTH pending exam grading tasks (marks not entered) AND missing weekly attendance sheets for the current week. Use for general questions like 'what tasks do I have' or 'what do I need to do'.",
+    run: async ({ user }) => {
+      const [grading, attendance] = await Promise.all([
+        faculty.getGradingTasks(user.id),
+        faculty.getAttendanceSheets(user.id),
+      ]);
+      const pendingExams = grading.exams
+        .filter((e) => !e.is_completed)
+        .map((e) => ({
+          task_type: 'exam_grading',
+          subject_code: e.subject_code,
+          subject_name: e.subject_name,
+          course_name: e.course_name,
+          semester: e.semester,
+          exam_type: e.exam_type,
+          exam_date: e.exam_date,
+          start_time: e.start_time,
+          end_time: e.end_time,
+          room_number: e.room_number,
+          marks_entered: e.marks_entered,
+          enrolled_students: e.enrolled_students,
+        }));
+      const missingAttendance = attendance.sheets
+        .filter((s) => !s.is_submitted)
+        .map((s) => ({
+          task_type: 'weekly_attendance',
+          subject_code: s.subject_code,
+          subject_name: s.subject_name,
+          course_name: s.course_name,
+          semester: s.semester,
+          week_start: attendance.week_start,
+          week_end: attendance.week_end,
+          enrolled_students: s.enrolled_students,
+          status: 'Missing weekly attendance CSV',
+        }));
+      return {
+        total_pending_tasks: pendingExams.length + missingAttendance.length,
+        pending_grading_count: pendingExams.length,
+        pending_grading_exams: pendingExams,
+        missing_weekly_attendance_count: missingAttendance.length,
+        week_start: attendance.week_start,
+        missing_weekly_attendance_subjects: missingAttendance,
+      };
+    },
+  },
+  teacher_student_record: {
+    kind: 'teacher_student_records', personal: true, allowsStudentLookup: true, roles: ['teacher'],
+    description: "Look up a specific student's attendance percentage and exam marks (by full name or roll number), strictly scoped to subjects taught or exams graded by the signed-in teacher.",
+    run: async ({ user }, { student, subject_code, message }) =>
+      faculty.getScopedStudentRecord(user.id, student || message, subject_code || null),
+  },
+  applicant_application_status: {
+    kind: 'personal', personal: true, roles: ['applicant'],
+    description: "The signed-in applicant's own submitted admission applications, review status (pending, under review, approved, rejected), and admin remarks.",
+    run: async ({ user }) => {
+      const { rows } = await db.query(
+        `SELECT app.application_number, c.course_name, d.department_name,
+                app.status, app.admin_remarks,
+                to_char(app.created_at, 'YYYY-MM-DD') AS submitted_on,
+                to_char(app.reviewed_at, 'YYYY-MM-DD') AS reviewed_on
+           FROM admission_applications app
+           JOIN courses c ON c.id = app.course_id
+           JOIN departments d ON d.id = c.department_id
+          WHERE app.applicant_user_id = $1
+          ORDER BY app.created_at DESC`,
+        [user.id]
+      );
+      return { applications: rows };
+    },
+  },
 
   // ---------------- HOD department tools (head of department role only) ----------------
   hod_department_overview: {
@@ -121,7 +211,7 @@ const registry = {
   },
   hod_pending_activities: {
     kind: 'department_records', personal: true, roles: ['hod'],
-    description: "Pending tasks in the signed-in HOD's department: examinations without assigned classrooms, completed exams missing marks entry, and unassigned subjects.",
+    description: "Pending tasks in the signed-in HOD's department: examinations without assigned classrooms, completed exams missing marks entry, unassigned subjects, subjects without weekly timetable slots, and subjects missing this week's attendance sheet.",
     run: async ({ user }) => hod.getDepartmentPendingActivities(user.id),
   },
   hod_department_analytics: {
@@ -133,6 +223,16 @@ const registry = {
     kind: 'department_records', personal: true, roles: ['hod'],
     description: "Internal department notices and announcements published for the signed-in HOD's department.",
     run: async ({ user }) => hod.getDepartmentNotices(user.id),
+  },
+  hod_student_record: {
+    kind: 'department_people', personal: true, allowsDepartmentPeopleLookup: true, roles: ['hod'],
+    description: "Look up a specific student in the signed-in HOD's department (by full name or roll number): overall and subject-wise attendance plus exam marks.",
+    run: async ({ user }, { student, message }) => hod.getScopedStudentDetail(user.id, student || message),
+  },
+  hod_faculty_detail: {
+    kind: 'department_people', personal: true, allowsDepartmentPeopleLookup: true, roles: ['hod'],
+    description: "Look up a specific faculty member/teacher in the signed-in HOD's department (by full name or employee number): assigned subjects, weekly teaching timetable, grading tasks, and weekly attendance sheet status.",
+    run: async ({ user }, { teacher, message }) => hod.getScopedFacultyDetail(user.id, teacher || message),
   },
 
   // ---------------- public university records (approved data; every role) ----------------

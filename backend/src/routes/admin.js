@@ -10,7 +10,7 @@ const db = require('../db');
 const audit = require('../audit');
 const asyncHandler = require('../middleware/asyncHandler');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { processDocument, removeFile } = require('../services/documents');
+const { enqueueDocument, removeFile } = require('../services/documents');
 const campus = require('../services/campus');
 
 router.use(authenticate, requireRole('admin'));
@@ -64,7 +64,7 @@ router.post('/documents', receiveFile, asyncHandler(async (req, res) => {
     [f.title, storagePath, f.document_type, f.approve === 'true', req.user.id, f.visibility, f.expires_at || null,
       path.basename(req.file.originalname).slice(0, 200)]);
   await audit(req.user.id, 'document_upload', 'knowledge_document', rows[0].id, { title: f.title, kind, bytes: req.file.size });
-  setImmediate(() => processDocument(rows[0].id).catch((e) => console.error(e)));    // index in the background
+  enqueueDocument(rows[0].id);                                     // queue background chunking/embedding
   res.status(202).json({ document: rows[0] });
 }));
 
@@ -107,7 +107,7 @@ router.post('/documents/:id/reindex', asyncHandler(async (req, res) => {
   if (rows[0].status === 'indexing') return bad(res, 'This document is already being indexed');
   await db.query("UPDATE knowledge_documents SET status = 'pending', status_detail = NULL WHERE id = $1", [req.params.id]);
   await audit(req.user.id, 'document_reindex', 'knowledge_document', req.params.id);
-  setImmediate(() => processDocument(req.params.id).catch((e) => console.error(e)));
+  enqueueDocument(req.params.id);
   res.status(202).json({ ok: true });
 }));
 
@@ -640,42 +640,54 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
 
     const effectiveRole = data.role || cur.rows[0].role;
 
-    if (effectiveRole === 'student') {
-      if (data.department_id || data.course_id || data.semester) {
-        const studentSets = [];
-        const studentParams = [req.params.id];
-        if (data.department_id) { studentParams.push(data.department_id); studentSets.push(`department_id = $${studentParams.length}`); }
-        if (data.course_id) { studentParams.push(data.course_id); studentSets.push(`course_id = $${studentParams.length}`); }
-        if (data.semester) { studentParams.push(data.semester); studentSets.push(`semester = $${studentParams.length}`); }
+    if (cur.rows[0].role === 'hod' && effectiveRole !== 'hod') {
+      await client.query('UPDATE departments SET hod_user_id = NULL WHERE hod_user_id = $1', [req.params.id]);
+    }
 
-        const sChk = await client.query('SELECT 1 FROM students WHERE user_id = $1', [req.params.id]);
-        if (sChk.rowCount) {
+    if (effectiveRole === 'student') {
+      const sChk = await client.query('SELECT 1 FROM students WHERE user_id = $1', [req.params.id]);
+      if (sChk.rowCount) {
+        if (data.department_id || data.course_id || data.semester) {
+          const studentSets = [];
+          const studentParams = [req.params.id];
+          if (data.department_id) { studentParams.push(data.department_id); studentSets.push(`department_id = $${studentParams.length}`); }
+          if (data.course_id) { studentParams.push(data.course_id); studentSets.push(`course_id = $${studentParams.length}`); }
+          if (data.semester) { studentParams.push(data.semester); studentSets.push(`semester = $${studentParams.length}`); }
           if (studentSets.length) {
             await client.query(`UPDATE students SET ${studentSets.join(', ')} WHERE user_id = $1`, studentParams);
           }
-        } else if (data.department_id && data.course_id) {
-          await client.query(
-            `INSERT INTO students (user_id, student_number, department_id, course_id, semester)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [req.params.id, `STU${Date.now().toString().slice(-6)}`, data.department_id, data.course_id, data.semester || 1]
-          );
         }
+      } else {
+        if (!data.department_id || !data.course_id) {
+          await client.query('ROLLBACK');
+          return bad(res, 'department_id and course_id are required when assigning the student role');
+        }
+        await client.query(
+          `INSERT INTO students (user_id, student_number, department_id, course_id, semester)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [req.params.id, `STU${Date.now().toString().slice(-6)}`, data.department_id, data.course_id, data.semester || 1]
+        );
       }
     } else if (effectiveRole === 'teacher') {
-      if (data.department_id) {
-        const fChk = await client.query('SELECT 1 FROM faculty WHERE user_id = $1', [req.params.id]);
-        if (fChk.rowCount) {
+      const fChk = await client.query('SELECT 1 FROM faculty WHERE user_id = $1', [req.params.id]);
+      if (fChk.rowCount) {
+        if (data.department_id) {
           await client.query('UPDATE faculty SET department_id = $2 WHERE user_id = $1', [req.params.id, data.department_id]);
-        } else {
-          await client.query(
-            `INSERT INTO faculty (user_id, employee_number, department_id)
-             VALUES ($1, $2, $3)`,
-            [req.params.id, `EMP${Date.now().toString().slice(-4)}`, data.department_id]
-          );
         }
+      } else {
+        if (!data.department_id) {
+          await client.query('ROLLBACK');
+          return bad(res, 'department_id is required when assigning the teacher role');
+        }
+        await client.query(
+          `INSERT INTO faculty (user_id, employee_number, department_id)
+           VALUES ($1, $2, $3)`,
+          [req.params.id, `EMP${Date.now().toString().slice(-4)}`, data.department_id]
+        );
       }
     } else if (effectiveRole === 'hod') {
       if (data.department_id) {
+        await client.query('UPDATE departments SET hod_user_id = NULL WHERE hod_user_id = $1 AND id <> $2', [req.params.id, data.department_id]);
         await client.query('UPDATE departments SET hod_user_id = $1 WHERE id = $2', [req.params.id, data.department_id]);
       }
     }

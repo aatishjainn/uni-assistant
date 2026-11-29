@@ -27,7 +27,7 @@ router.get('/places', asyncHandler(async (req, res) => {
   const parsed = placesQuery.safeParse(req.query);
   if (!parsed.success) return bad(res);
   const { q = '', building, floor } = parsed.data;
-  const hits = campus.searchPlaces(await campus.loadGraph(), q, { role: role(req), building, floor, limit: 50 });
+  const hits = campus.searchPlaces(await campus.loadGraph(), q, { role: role(req), building, floor, limit: 200 });
   res.json({ places: hits.map((h) => h.place) });
 }));
 

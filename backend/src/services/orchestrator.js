@@ -9,38 +9,95 @@ const agentRunner = require('./agent');
 const { nowInTz } = require('./time');
 const { registry, META, catalog } = require('../tools');
 
-const PERSONAL_HINT = /\b(my|me|mine|i|i'm|attendance|timetable|schedule|exams?|marks|grades?|results?|class|classes|classroom|lab|room|semester|subjects?|teach|teaching|assigned|faculty|hod|head|department|admissions?|admit|apply|application|eligib\w*|eligible|fees?|deadline|last date|courses?|documents?|contact|scholarships?|hostel|library|campus|notices?|announcements?|leave|id card|students?|syllabus|policy|policies|rules?|procedure|procedures|grievance|placements?|internships?|transport|certificates?|transcripts?|events?|calendar|where|route|directions?|reach|map|navigate|building|floor|gate|canteen|cafeteria|block|located|location|office|wheelchair)\b/i;
+const PERSONAL_HINT = /\b(my|me|mine|i|i'm|tasks?|pending|todo|attendance|timetable|schedule|exams?|marks|grades?|results?|class|classes|classroom|lab|room|semester|subjects?|teach|teaching|assigned|faculty|hod|head|department|admissions?|admit|apply|application|eligib\w*|eligible|fees?|deadline|last date|courses?|documents?|contact|scholarships?|hostel|library|campus|notices?|announcements?|leave|id card|students?|syllabus|policy|policies|rules?|procedure|procedures|grievance|placements?|internships?|transport|certificates?|transcripts?|events?|calendar|where|route|directions?|reach|map|navigate|building|floor|gate|canteen|cafeteria|block|located|location|office|wheelchair)\b/i;
 // Words that clearly mean "this university's admissions". The AI classifier can be wrong or unavailable, so these are
 // a second opinion: such a question is never answered with generic advice.
 const ADMISSION_WORDS = /\b(admissions?|eligib\w*|scholarships?)\b/i;
 const DAYS = new Set(['today', 'tomorrow', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'week']);
 
+const ROLE_CAPABILITIES = {
+  student: 'check your attendance, timetable, next class, exams, and marks',
+  teacher: 'check your teaching timetable, next class, pending grading/attendance tasks, and attendance or marks for students in your classes',
+  hod: 'check department overview, faculty workload, individual teacher details/timetables, individual student attendance/marks in your department, courses, schedules/exams, pending actions, and notices',
+  applicant: 'check your submitted admission application status as well as program eligibility, fees, and deadlines',
+  admin: 'query published admissions, departments, notices, and approved university policies',
+  visitor: 'explore admissions, departments, notices, and approved university policies',
+};
+
 const MSG = {
   other: "I can only share your own records. I can't look up another person's attendance, marks, timetable or personal details.",
-  unclear: "I'm not sure what you're asking. Could you rephrase it? I can explain study topics, generate MCQs, answer admission and university questions from approved documents, and (for students) tell you your attendance, timetable, next class, exams and marks.",
+  unclear: "I'm not sure what you're asking. Could you rephrase it? I can explain study topics, generate MCQs, answer admission and university questions from approved documents, give campus directions, and look up role-specific university records.",
   noInfo: "I don't have verified university information about that, so I won't guess. It isn't in the approved documents I have. Please check with the relevant university office.",
+};
+const unclearFor = (role) => {
+  const cap = ROLE_CAPABILITIES[role] || ROLE_CAPABILITIES.visitor;
+  return `I'm not sure what you're asking. Could you rephrase it? I can explain study topics, generate practice questions, answer admission and university questions from approved documents, give campus directions, and ${cap}.`;
 };
 const denied = (roles) => `I can't help with that for your account. That information is only available to ${roles.join(' / ')} accounts.`;
 
 // Deterministic guard (does not rely on the AI): does the message name some OTHER person?
-async function mentionsOtherPerson(message, userId) {
+// Distinguishes students from non-student staff so teachers can look up students in their own classes
+// while still blocking unauthorized lookups of other teachers/staff (or classmates for students).
+async function inspectOtherPeople(message, userId) {
   const { rows } = await db.query(
-    `SELECT u.full_name, s.student_number FROM users u LEFT JOIN students s ON s.user_id = u.id
-      WHERE u.id <> $1 AND u.is_active LIMIT 5000`, [userId]);
+    `SELECT u.full_name, s.student_number, ro.role_name AS role
+       FROM users u
+       JOIN roles ro ON ro.id = u.role_id
+       LEFT JOIN students s ON s.user_id = u.id
+      WHERE u.id <> $1 AND u.is_active LIMIT 5000`,
+    [userId]
+  );
   const text = message.toLowerCase();
   const words = new Set(text.match(/[a-z0-9]+/g) || []);
+  let teacher = false;
+  let exactTeacher = false;
+  let restricted = false;
+  let student = false;
+  let exactStudent = false;
+  const exactMatchedFirstNames = new Set();
+
+  // Pass 1: exact student_number or full name (with or without title)
   for (const r of rows) {
-    if (r.student_number && text.includes(r.student_number.toLowerCase())) return true;
-    const name = r.full_name.toLowerCase();
-    if (text.includes(name)) return true;
-    const first = (name.replace(/^(dr|prof|mr|mrs|ms)\.?\s+/, '').match(/[a-z]+/) || [])[0];
-    if (first && first.length >= 3 && words.has(first)) return true;
+    const cleanName = r.full_name.toLowerCase().replace(/^(dr|prof|mr|mrs|ms)\.?\s+/, '').trim();
+    const first = (cleanName.match(/[a-z]+/) || [])[0];
+    const matched =
+      (r.student_number && text.includes(r.student_number.toLowerCase())) ||
+      text.includes(r.full_name.toLowerCase()) ||
+      (cleanName.includes(' ') && text.includes(cleanName));
+    if (matched) {
+      if (first) exactMatchedFirstNames.add(first);
+      if (r.role === 'student') { student = true; exactStudent = true; }
+      else if (r.role === 'teacher') { teacher = true; exactTeacher = true; }
+      else restricted = true;
+    }
   }
-  return false;
+
+  // Pass 2: first-name-only token fallback (skip tokens already claimed by an exact full-name match)
+  for (const r of rows) {
+    const cleanName = r.full_name.toLowerCase().replace(/^(dr|prof|mr|mrs|ms)\.?\s+/, '').trim();
+    const first = (cleanName.match(/[a-z]+/) || [])[0];
+    if (first && first.length >= 3 && words.has(first) && !exactMatchedFirstNames.has(first)) {
+      if (r.role === 'student') student = true;
+      else if (r.role === 'teacher') teacher = true;
+      else restricted = true;
+    }
+  }
+
+  const staff = teacher || restricted;
+  return { any: staff || student, staff, teacher, exactTeacher, student, exactStudent, restricted };
+}
+
+async function mentionsOtherPerson(message, userId) {
+  return (await inspectOtherPeople(message, userId)).any;
 }
 
 const clip = (history, n) => history.slice(-n).map((h) => ({ role: h.role, content: String(h.content).slice(0, 3500) }));
-const firstName = (user) => user.full_name.split(' ')[0].slice(0, 60);
+const firstName = (user) =>
+  String(user.full_name || '')
+    .replace(/^(?:dr|prof|mr|mrs|ms)\.?\s+/i, '')
+    .trim()
+    .split(/\s+/)[0]
+    .slice(0, 60);
 
 async function refuse(user, intent, reason, message, text) {
   await audit(user.id, 'chat_access_denied', 'chat', null, { intent, reason, role: user.role, message: message.slice(0, 200) });
@@ -68,9 +125,20 @@ async function answerFromDocuments({ user, message, history }) {
 
 // Agent mode: the model plans and calls tools step by step (see services/agent.js)
 async function runAgentFor({ user, message, history }) {
-  // the same deterministic guard as for single tools: a request naming another person never reaches personal-data tools
+  // Deterministic guard: a request naming another person never reaches personal-data tools
+  // (teachers may mention students in their classes; HODs may mention students/teachers in their department).
   const hasPersonalTools = Object.values(registry).some((t) => t.personal && t.roles.includes(user.role));
-  if (hasPersonalTools && (await mentionsOtherPerson(message, user.id))) return refuse(user, 'agent', 'other_person', message, MSG.other);
+  if (hasPersonalTools) {
+    const other = await inspectOtherPeople(message, user.id);
+    const blocked = user.role === 'hod'
+      ? other.restricted
+      : user.role === 'teacher'
+      ? other.staff
+      : other.any;
+    if (blocked) {
+      return refuse(user, 'agent', 'other_person', message, MSG.other);
+    }
+  }
   return agentRunner.runAgent({ user, message, history, now: nowInTz(config.tz) });
 }
 
@@ -105,12 +173,48 @@ async function handleMessage({ user, message, history, mode, lastIntent, agent =
   // The classifier said "general question", but the message is clearly about this university's admissions
   if (intent === 'general_education' && ADMISSION_WORDS.test(message)) intent = 'admission_info';
 
-  // Role-specific intent refinement for teacher and HOD
-  if (user.role === 'teacher' && (intent === 'student_next_class' || /\bnext (?:class|lecture|classroom|room)\b/i.test(message))) {
-    intent = 'teacher_next_class';
+  // Role-specific intent refinement for teacher, HOD, and applicant
+  const otherPeople = user.role === 'teacher' || user.role === 'hod' ? await inspectOtherPeople(message, user.id) : null;
+  if (user.role === 'teacher') {
+    if (intent === 'student_next_class' || /\bnext (?:class|lecture|classroom|room)\b/i.test(message)) {
+      intent = 'teacher_next_class';
+    } else if (
+      intent === 'teacher_student_record' ||
+      (otherPeople.student &&
+        !/\b(?:weekly attendance|attendance sheet|missing attendance)\b/i.test(message) &&
+        (/\b(?:attendance|marks?|grades?|score|scores|results?|percentage|absent|present|performance)\b/i.test(message) ||
+          intent === 'student_attendance' ||
+          intent === 'student_marks'))
+    ) {
+      intent = 'teacher_student_record';
+    } else if (/\b(?:weekly attendance|attendance sheet|missing attendance)\b/i.test(message) && !/\b(?:tasks?|pending|all|grading|marks?)\b/i.test(message)) {
+      intent = 'teacher_weekly_attendance';
+    } else if (/\b(?:grading|grade|marks? entry|exam marks?)\b/i.test(message) && /\b(?:task|tasks|pending|assigned|my|to grade)\b/i.test(message) && !/\b(?:attendance|all)\b/i.test(message)) {
+      intent = 'teacher_grading_tasks';
+    } else if (
+      /\b(?:tasks?|pending|to[- ]?do|what (?:else )?(?:should|do|need) i|action items?|responsibilit(?:y|ies))\b/i.test(message) ||
+      (intent === 'teacher_grading_tasks' && !/\b(?:exam|exams|grading|grade|marks?)\b/i.test(message))
+    ) {
+      intent = 'teacher_pending_tasks';
+    } else if (intent === 'student_timetable' || /\b(?:my|teaching)\s+(?:timetable|schedule|classes)\b/i.test(message) || /\btimetable\b/i.test(message)) {
+      intent = 'teacher_timetable';
+    } else if (intent === 'student_subjects' || /\bmy subjects\b/i.test(message)) {
+      intent = 'teacher_subjects';
+    }
   }
   if (user.role === 'hod') {
-    if (/\b(?:pending|without rooms?|marks? not entered|missing marks?)\b/i.test(message)) intent = 'hod_pending_activities';
+    if (otherPeople.restricted) {
+      return refuse(user, intent, 'other_person', message, MSG.other);
+    } else if (
+      intent === 'hod_faculty_detail' ||
+      otherPeople.exactTeacher ||
+      (/\b(?:prof|dr|teacher|faculty)\b/i.test(message) && otherPeople.teacher && !otherPeople.exactStudent) ||
+      (otherPeople.teacher && !otherPeople.student && !/\b(?:all faculty|faculty list|department overview)\b/i.test(message))
+    ) {
+      intent = 'hod_faculty_detail';
+    } else if (intent === 'hod_student_record' || (otherPeople.student && !/\b(?:overview|analytic|pass rate)\b/i.test(message))) {
+      intent = 'hod_student_record';
+    } else if (/\b(?:pending|without rooms?|marks? not entered|missing marks?|missing (?:weekly )?attendance|weekly attendance|unassigned|without timetable|no timetable|unscheduled)\b/i.test(message)) intent = 'hod_pending_activities';
     else if (/\b(?:analytic|aggregat|pass rate|attendance rate|workload)\b/i.test(message)) intent = 'hod_department_analytics';
     else if (/\b(?:faculty|teachers?)\b/i.test(message) && /\b(?:subject|teach|workload|list|who)\b/i.test(message)) intent = 'hod_faculty_and_subjects';
     else if (/\b(?:courses?|subjects?|offered)\b/i.test(message) && !/\b(?:admissions?)\b/i.test(message)) intent = 'hod_courses_offered';
@@ -118,20 +222,33 @@ async function handleMessage({ user, message, history, mode, lastIntent, agent =
     else if (/\b(?:department notice|department notices|department bulletin)\b/i.test(message)) intent = 'hod_department_notices';
     else if (/\b(?:overview|department overview|department summary|my department)\b/i.test(message)) intent = 'hod_department_overview';
   }
+  if (user.role === 'applicant' && /\b(?:my application|application status|applications? status|track my application|submitted application)\b/i.test(message)) {
+    intent = 'applicant_application_status';
+  }
 
   // Short vague follow-ups ("is that all?", "and tomorrow?") continue the previous topic.
   // The role check and the other-person check below still apply to the reused intent.
-  if (intent === 'unclear' && continuing && message.length <= 80) intent = lastIntent;
+  if (intent === 'unclear' && continuing && message.length <= 80) {
+    intent = user.role === 'teacher' && lastIntent === 'teacher_grading_tasks' && /\b(?:2|two|more|other|else|missing|attendance|tasks?)\b/i.test(message)
+      ? 'teacher_pending_tasks'
+      : lastIntent;
+  }
 
-  if (intent === 'unclear') return { answer: MSG.unclear, intent, sources: [] };
+  if (intent === 'unclear') return { answer: unclearFor(user.role), intent, sources: [] };
   if (intent === 'agent_task') return runAgentFor({ user, message, history });
   if (intent === 'university_info') return answerFromDocuments({ user, message, history });
 
   const tool = registry[intent];
   if (tool) {
     if (!tool.roles.includes(user.role)) return refuse(user, intent, 'role_not_allowed', message, denied(tool.roles));
-    if (tool.personal && (aboutOther || (await mentionsOtherPerson(message, user.id)))) {
-      return refuse(user, intent, 'other_person', message, MSG.other);
+    if (tool.personal) {
+      const check = otherPeople || (await inspectOtherPeople(message, user.id));
+      const blocked = tool.allowsDepartmentPeopleLookup
+        ? check.restricted
+        : tool.allowsStudentLookup
+        ? check.staff
+        : aboutOther || check.any;
+      if (blocked) return refuse(user, intent, 'other_person', message, MSG.other);
     }
     const result = await tool.run({ user, now: nowInTz(config.tz) }, { day, place, from_place: fromPlace, message });
     const { _ui: ui, ...data } = result;          // _ui is for the app (e.g. "show on map"), never sent to the AI

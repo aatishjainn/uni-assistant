@@ -81,10 +81,18 @@ test('place search understands everyday wording', async () => {
 });
 
 test('empty search lists public places; filters by building and floor work', async () => {
-  assert.strictEqual((await search(null, '')).length, 15);
+  assert.strictEqual((await search(null, '')).length, 54);
   const mb = (await api(null, 'GET', '/api/campus/buildings')).json.buildings.find((b) => b.name === 'Main Block');
   const f1 = (await api(null, 'GET', `/api/campus/places?building=${mb.id}&floor=1`)).json.places;
-  assert.deepStrictEqual(f1.map((p) => p.name).sort(), ['Computer Lab 1', 'Computer Lab 2', 'Examination Department']);
+  assert.deepStrictEqual(f1.map((p) => p.name).sort(), [
+    'AI & Robotics Lab',
+    'Computer Lab 1',
+    'Computer Lab 2',
+    'Data Science Lab',
+    'Examination Department',
+    'IT Support Desk',
+    'Restrooms - Main 1',
+  ]);
   assert.strictEqual((await api(null, 'GET', '/api/campus/places?floor=abc')).status, 400);
   assert.strictEqual((await api(null, 'GET', '/api/campus/places?building=nope')).status, 400);
 });
@@ -97,7 +105,7 @@ test('staff-only rooms are hidden from visitors and students, visible to teacher
   }
   assert.strictEqual((await find('teacher@uni.test', 'staff room'))?.name, 'Staff Room');
   assert.strictEqual((await find('admin@uni.test', 'server room'))?.name, 'Server Room');
-  assert.strictEqual((await search('teacher@uni.test', '')).length, 17);
+  assert.strictEqual((await search('teacher@uni.test', '')).length, 57);
 });
 
 test('staff-only rooms cannot be reached through routes, QR codes or floor plans by outsiders', async () => {

@@ -23,6 +23,25 @@ const dayArgs = { doc: '{"day": "today|tomorrow|monday..sunday|week (optional)"}
 const ARGS = {
   student_timetable: dayArgs,
   teacher_timetable: dayArgs,
+  teacher_student_record: {
+    doc: '{"student": "student full name or roll number", "subject_code": "optional subject code (e.g. BCA401)"}',
+    schema: z.object({
+      student: z.string().trim().min(1).max(100),
+      subject_code: z.string().trim().min(2).max(20).optional(),
+    }).strict(),
+  },
+  hod_student_record: {
+    doc: '{"student": "student full name or roll number"}',
+    schema: z.object({
+      student: z.string().trim().min(1).max(100),
+    }).strict(),
+  },
+  hod_faculty_detail: {
+    doc: '{"teacher": "faculty full name or employee number"}',
+    schema: z.object({
+      teacher: z.string().trim().min(1).max(100),
+    }).strict(),
+  },
   campus_location: { doc: '{"place": "name of a room or facility"}', schema: z.object({ place: z.string().trim().min(1).max(100) }).strict() },
   campus_route: {
     doc: '{"place": "destination", "from_place": "start (optional, defaults to the main gate)", "step_free": true or false (optional)}',
@@ -155,7 +174,10 @@ async function runAgent({ user, message, history, now }) {
     const force = step >= config.agentMaxSteps || toolCalls >= config.agentMaxToolCalls || Date.now() - started > config.agentTimeoutMs;
     const out = await plan({
       question: message, history: hist, tools: toolDocs, step: Math.min(step, config.agentMaxSteps), max_steps: config.agentMaxSteps, force_final: force, hint,
-      user: { first_name: user.full_name.split(' ')[0].slice(0, 60), role: user.role },
+      user: {
+        first_name: String(user.full_name || '').replace(/^(?:dr|prof|mr|mrs|ms)\.?\s+/i, '').trim().split(/\s+/)[0].slice(0, 60),
+        role: user.role,
+      },
       observations: observations.map((o) => ({ tool: o.tool.slice(0, 60), args: o.args, ok: o.ok, result: o.ok ? o.result : null, error: o.ok ? null : String(o.error).slice(0, 500) })),
     });
     hint = null;

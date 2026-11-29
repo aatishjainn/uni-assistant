@@ -2,18 +2,22 @@
 //   npm run seed               -> seeds an empty database (exits if already seeded)
 //   npm run seed -- --reset    -> WIPES all data (except roles) and seeds again
 const bcrypt = require('bcryptjs');
+const config = require('../src/config');
 const db = require('../src/db');
+const time = require('../src/services/time');
 const seedCampus = require('./campusSeed');
 
 const PASSWORD = 'Password@123';
 const reset = process.argv.includes('--reset');
 
-function lastWeekdays(n) {
+function weekdaysBefore(dateStr, n) {
   const out = [];
-  const d = new Date();
+  let cur = time.addDays(dateStr, -1);
   while (out.length < n) {
-    if (d.getDay() !== 0 && d.getDay() !== 6) out.push(d.toISOString().slice(0, 10));
-    d.setDate(d.getDate() - 1);
+    const [y, m, d] = cur.split('-').map(Number);
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (dow !== 0 && dow !== 6) out.push(cur);
+    cur = time.addDays(cur, -1);
   }
   return out;
 }
@@ -21,12 +25,15 @@ function lastWeekdays(n) {
 const SUBJECTS = {
   BCA: { 4: [['BCA401', 'Database Management Systems'], ['BCA402', 'Python Programming'], ['BCA403', 'Computer Networks']],
          2: [['BCA201', 'C Programming'], ['BCA202', 'Digital Electronics'], ['BCA203', 'Discrete Mathematics']] },
-  MCA: { 2: [['MCA201', 'Advanced Java'], ['MCA202', 'Cloud Computing'], ['MCA203', 'Machine Learning']] },
+  MCA: { 2: [['MCA201', 'Advanced Java'], ['MCA202', 'Cloud Computing'], ['MCA203', 'Machine Learning'],
+             ['MCA204', 'Distributed Systems'], ['MCA205', 'Cyber Security']] },
   BBA: { 4: [['BBA401', 'Marketing Management'], ['BBA402', 'Financial Management'], ['BBA403', 'Business Analytics']] },
 };
-// subject code -> faculty key
+// subject code -> faculty key (MCA205 intentionally omitted so HOD sees an unassigned subject)
 const TEACHES = { BCA401: 't1', BCA402: 't1', BCA403: 't2', BCA203: 't2', MCA201: 't2', BCA201: 't3', BCA202: 't3', MCA202: 't3',
-                  MCA203: 't3', BBA401: 't4', BBA402: 't4', BBA403: 't5' };
+                  MCA203: 't3', MCA204: 't3', BBA401: 't4', BBA402: 't4', BBA403: 't5' };
+// Subjects intentionally left without timetable slots for HOD Pending / Clash testing
+const UNSCHEDULED_SUBJECTS = new Set(['MCA204', 'MCA205']);
 const LAB_SUBJECTS = { BCA402: 'Computer Lab 1', BCA201: 'Computer Lab 2', MCA201: 'Computer Lab 1', MCA203: 'Computer Lab 2', BBA403: 'Computer Lab 2' };
 // groups of students: [course, semester, room, first names...]
 const GROUPS = [
@@ -41,7 +48,7 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
   const c = await db.connect();
   try {
     if (reset) {
-      await c.query('TRUNCATE users, departments, buildings, notices, knowledge_documents CASCADE');
+      await c.query('TRUNCATE users, departments, buildings, notices, knowledge_documents, admission_applications CASCADE');
       console.log('Existing data wiped.');
     } else if ((await c.query("SELECT 1 FROM users WHERE email = 'admin@uni.test'")).rowCount) {
       console.log('Already seeded. Use "npm run seed -- --reset" to wipe and reseed.');
@@ -54,7 +61,7 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
       `INSERT INTO users (role_id, full_name, email, password_hash)
        VALUES ((SELECT id FROM roles WHERE role_name=$1), $2, $3, $4) RETURNING id`, [role, name, email, hash]);
 
-    await mkUser('admin', 'Dummy Admin', 'admin@uni.test');
+    const adminUser = await mkUser('admin', 'Dummy Admin', 'admin@uni.test');
     const hod1 = await mkUser('hod', 'Dr. Meera Sharma', 'hod@uni.test');
     const hod2 = await mkUser('hod', 'Dr. Anil Kapoor', 'hod2@uni.test');
 
@@ -111,14 +118,33 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
     }
 
     // Students, enrollments, timetable
-    const days = lastWeekdays(10);
+    const todayStr = time.nowInTz(config.tz).date;
+    const currentWeekStart = time.getCurrentWeekStart(config.tz);
+    const prior10 = weekdaysBefore(currentWeekStart, 10);
+    const prior8 = prior10.slice(0, 8);
     const counters = {};
     let studentNo = 1;
     let slotK = 0;
     const att = { s: [], sub: [], d: [], st: [] };
     const subjectsAll = [];       // {code, ids:[studentRowIds]}
+    const scheduledDaysBySubject = {};
     for (const [gIdx, [course, sem, groupRoom, names]] of GROUPS.entries()) {
       const subs = SUBJECTS[course][sem];
+      // Two weekly sessions per scheduled subject, each in its own unique (day, time) slot => no clashes
+      for (const [code] of subs) {
+        if (UNSCHEDULED_SUBJECTS.has(code)) continue;
+        scheduledDaysBySubject[code] = [];
+        for (let session = 0; session < 2; session++) {
+          const k = slotK++;
+          const dow = (k % 5) + 1;
+          const [st, en] = TIMES[Math.floor(k / 5) % TIMES.length];
+          await c.query(
+            'INSERT INTO timetables (subject_id, faculty_id, classroom_id, day_of_week, start_time, end_time) VALUES ($1,$2,$3,$4,$5,$6)',
+            [subjectId[code], faculty[TEACHES[code]], room[LAB_SUBJECTS[code] || groupRoom], dow, st, en]);
+          if (!scheduledDaysBySubject[code].includes(dow)) scheduledDaysBySubject[code].push(dow);
+        }
+      }
+
       const studentRows = [];
       for (const [sIdx, fullName] of names.entries()) {
         const u = await mkUser('student', fullName, `student${studentNo}@uni.test`);
@@ -133,8 +159,17 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
         for (const [sub] of subs) {
           await c.query('INSERT INTO student_enrollments (student_id, subject_id, academic_year) VALUES ($1,$2,$3)', [sid, subjectId[sub], year]);
         }
-        // attendance: first two students have fixed, clearly different patterns (used by the security tests)
+        // Attendance:
+        // - BCA402 intentionally has NO rows in the current week (and no weekly_attendance_submissions)
+        //   so HOD & Teacher see it as missing current-week attendance, while still keeping 10 prior days (90% / 50%).
+        // - Other scheduled subjects place 2 rows on their scheduled weekdays in currentWeekStart + 8 prior weekdays
+        //   so View Sheet shows real P/A badges right away.
         subs.forEach(([code], subjIdx) => {
+          if (UNSCHEDULED_SUBJECTS.has(code)) return;
+          const curWeekDays = code === 'BCA402'
+            ? []
+            : (scheduledDaysBySubject[code] || [1, 2]).slice(0, 2).map((dow) => time.addDays(currentWeekStart, dow - 1));
+          const days = code === 'BCA402' ? prior10 : [...curWeekDays, ...prior8];
           days.forEach((d, i) => {
             let st = 'present';
             if (gIdx === 0 && sIdx === 0) st = i === 3 ? 'absent' : 'present';
@@ -146,21 +181,26 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
         });
       }
       subjectsAll.push({ course, sem, subs, studentRows });
-
-      // two weekly sessions per subject, each in its own unique (day, time) slot => no clashes
-      for (const [code] of subs) {
-        for (let session = 0; session < 2; session++) {
-          const k = slotK++;
-          const [st, en] = TIMES[Math.floor(k / 5) % TIMES.length];
-          await c.query(
-            'INSERT INTO timetables (subject_id, faculty_id, classroom_id, day_of_week, start_time, end_time) VALUES ($1,$2,$3,$4,$5,$6)',
-            [subjectId[code], faculty[TEACHES[code]], room[LAB_SUBJECTS[code] || groupRoom], (k % 5) + 1, st, en]);
-        }
-      }
     }
     await c.query(
       `INSERT INTO attendance (student_id, subject_id, class_date, status)
        SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::date[], $4::text[])`, [att.s, att.sub, att.d, att.st]);
+
+    // Mark current week attendance submitted for all assigned scheduled subjects except BCA402
+    // so HOD Pending Actions & Teacher Portal highlight BCA402 as missing weekly attendance.
+    await c.query(
+      `INSERT INTO weekly_attendance_submissions (subject_id, faculty_id, week_start, days_recorded, records_count)
+       SELECT fs.subject_id,
+              fs.faculty_id,
+              $1::date,
+              2,
+              (SELECT COUNT(DISTINCT en.student_id)::int FROM student_enrollments en WHERE en.subject_id = fs.subject_id) * 2
+         FROM faculty_subjects fs
+         JOIN subjects s ON s.id = fs.subject_id
+        WHERE s.subject_code NOT IN ('BCA402', 'MCA204', 'MCA205')
+       ON CONFLICT (subject_id, week_start) DO NOTHING`,
+      [currentWeekStart]
+    );
 
     // Exams: one finished (with marks) and one upcoming (no marks yet) per subject
     const marks = { s: [], ex: [], m: [] };
@@ -217,17 +257,59 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
         ('Management Industry Conclave', 'The annual leadership symposium for BBA students will take place next month. (dummy notice)', 'conclave', now(), true, $3, $4)`,
       [hod1, deptCS, hod2, deptMG]);
 
-    // Pending exams without rooms (to demonstrate pending activities)
+    // Pending exams without rooms + completed exams missing marks (to test all HOD & Teacher pending workflows)
     await c.query(
       `INSERT INTO examinations (subject_id, exam_type, exam_date, start_time, end_time, classroom_id) VALUES
-        ($1, 'Special Practical Assessment', CURRENT_DATE + 20, '14:00', '16:00', NULL),
-        ($2, 'Executive Viva Voce', CURRENT_DATE + 25, '11:00', '13:00', NULL)`,
-      [subjectId['BCA401'], subjectId['BBA401']]);
+        ($1, 'Special Practical Assessment', $3::date, '14:00', '16:00', NULL),
+        ($2, 'Executive Viva Voce', $4::date, '11:00', '13:00', NULL)`,
+      [subjectId['BCA401'], subjectId['BBA401'], time.addDays(todayStr, 20), time.addDays(todayStr, 25)]);
+
+    await c.query(
+      `INSERT INTO examinations (
+         subject_id, exam_type, exam_date, start_time, end_time, classroom_id,
+         grading_faculty_id, grading_assigned_by, grading_assigned_at
+       ) VALUES
+        ($1, 'Internal Assessment 2', $4::date, '10:00', '12:00', $5, $6, $7, now() - interval '2 days'),
+        ($2, 'Lab Practical Evaluation', $8::date, '14:00', '16:00', $5, NULL, NULL, NULL),
+        ($3, 'Case Study Viva', $9::date, '10:00', '12:00', $10, NULL, NULL, NULL)`,
+      [
+        subjectId['BCA401'],
+        subjectId['BCA403'],
+        subjectId['BBA401'],
+        time.addDays(todayStr, -5),
+        room['Room 201 (BCA)'],
+        faculty.t1,
+        hod1,
+        time.addDays(todayStr, -3),
+        time.addDays(todayStr, -4),
+        room['Room 301 (BBA)'],
+      ]
+    );
+
+    // Demo applicant + sample online admission applications (pending review + unseen approved decision)
+    const applicantUser = await mkUser('applicant', 'Maya Chen', 'applicant@uni.test');
+    await c.query(
+      `INSERT INTO admission_applications (
+         application_number, applicant_user_id, course_id, full_name, email, phone,
+         date_of_birth, gender, address, previous_qualification, previous_institution,
+         percentage_or_gpa, passing_year, statement_of_purpose, guardian_name, guardian_phone,
+         status, admin_remarks, reviewed_by, reviewed_at, applicant_seen_at
+       ) VALUES
+        ($1,$2,$3,'Maya Chen','applicant@uni.test','+91-9876543210','2007-05-14','Female',
+         '42 Lakeview Avenue, Bhopal','10+2 (Science with Mathematics)','Springfield Senior Secondary School',
+         88.5,2026,'Passionate about software engineering and database systems; eager to join the BCA program.',
+         'David Chen','+91-9876501234','pending',NULL,NULL,NULL,NULL),
+        ($4,$2,$5,'Maya Chen','applicant@uni.test','+91-9876543210','2007-05-14','Female',
+         '42 Lakeview Avenue, Bhopal','B.Sc. Computer Science','Springfield College',
+         86.2,2026,'Applying for postgraduate specialization in distributed computing and AI systems.',
+         'David Chen','+91-9876501234','approved','Documents verified. Seat provisionally allotted.',$6,now() - interval '2 hours',NULL)`,
+      ['APP-2026-100001', applicantUser, courses.BCA, 'APP-2026-100002', courses.MCA, adminUser]
+    );
 
     await c.query('COMMIT');
-    console.log(`Seeded dummy data: ${studentNo - 1} students, ${facultyDefs.length} teachers, 2 HODs, 1 admin.`);
+    console.log(`Seeded dummy data: ${studentNo - 1} students, ${facultyDefs.length} teachers, 2 HODs, 1 applicant, 1 admin.`);
     console.log(`Logins (password for all: ${PASSWORD}):`);
-    console.log('  admin@uni.test, hod@uni.test, hod2@uni.test, teacher@uni.test ... teacher5@uni.test, student1@uni.test ... student24@uni.test');
+    console.log('  admin@uni.test, hod@uni.test, hod2@uni.test, applicant@uni.test, teacher@uni.test ... teacher5@uni.test, student1@uni.test ... student24@uni.test');
   } catch (err) {
     await c.query('ROLLBACK');
     console.error('Seed failed:', err.message);

@@ -17,12 +17,14 @@ import {
   MapPin,
   RefreshCw,
   ArrowRight,
+  GraduationCap,
   X,
 } from '../components/Icons.jsx';
 
 const TABS = [
   { id: 'Overview', label: 'Department Overview', icon: Building2 },
   { id: 'Faculty', label: 'Faculty & Workload', icon: Users },
+  { id: 'Students', label: 'Department Students', icon: GraduationCap },
   { id: 'Courses', label: 'Courses & Curriculum', icon: BookOpen },
   { id: 'Schedule', label: 'Schedule & Exams', icon: Calendar },
   { id: 'Pending', label: 'Pending Action Items', icon: AlertCircle },
@@ -42,6 +44,12 @@ export default function Hod({ onBack }) {
   const [activeTab, setActiveTab] = useState('Overview');
   const [overview, setOverview] = useState(null);
   const [facultyData, setFacultyData] = useState(null);
+  const [studentsData, setStudentsData] = useState(null);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [selectedFacultyDetail, setSelectedFacultyDetail] = useState(null);
+  const [loadingFacultyDetail, setLoadingFacultyDetail] = useState(false);
+  const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+  const [loadingStudentDetail, setLoadingStudentDetail] = useState(false);
   const [coursesData, setCoursesData] = useState(null);
   const [scheduleData, setScheduleData] = useState(null);
   const [pendingData, setPendingData] = useState(null);
@@ -97,9 +105,10 @@ export default function Hod({ onBack }) {
     setLoading(true);
     setError('');
     try {
-      const [ov, fc, cr, sc, pd, an, nt, cl] = await Promise.all([
+      const [ov, fc, st, cr, sc, pd, an, nt, cl] = await Promise.all([
         api.hodOverview(),
         api.hodFaculty(),
+        api.hodStudents().catch(() => ({ students: [] })),
         api.hodCourses(),
         api.hodScheduleExams(),
         api.hodPending(),
@@ -109,6 +118,7 @@ export default function Hod({ onBack }) {
       ]);
       setOverview(ov);
       setFacultyData(fc);
+      setStudentsData(st);
       setCoursesData(cr);
       setScheduleData(sc);
       setPendingData(pd);
@@ -335,12 +345,49 @@ export default function Hod({ onBack }) {
     }
   };
 
-  const handleDownloadCsv = () => {
-    window.open(api.hodReportCsvUrl(), '_blank');
+  const handleDownloadCsv = async () => {
+    setError('');
+    try {
+      const { blob, filename } = await api.downloadHodReportCsv();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message || 'Failed to download CSV report');
+    }
   };
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const openFacultyDetail = async (facultyId) => {
+    setLoadingFacultyDetail(true);
+    setError('');
+    try {
+      const detail = await api.hodFacultyDetail(facultyId);
+      setSelectedFacultyDetail(detail);
+    } catch (err) {
+      setError(err.message || 'Failed to load faculty details');
+    } finally {
+      setLoadingFacultyDetail(false);
+    }
+  };
+
+  const openStudentDetail = async (studentId) => {
+    setLoadingStudentDetail(true);
+    setError('');
+    try {
+      const detail = await api.hodStudentDetail(studentId);
+      setSelectedStudentDetail(detail);
+    } catch (err) {
+      setError(err.message || 'Failed to load student details');
+    } finally {
+      setLoadingStudentDetail(false);
+    }
   };
 
   const deptName = overview?.department?.name || 'Department';
@@ -611,6 +658,7 @@ export default function Hod({ onBack }) {
                       <th className="p-3.5">Assigned Subjects</th>
                       <th className="p-3.5 text-center">Weekly Hours</th>
                       <th className="p-3.5 text-center">Status</th>
+                      <th className="p-3.5 text-right">Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -647,6 +695,16 @@ export default function Hod({ onBack }) {
                             {f.is_active ? 'Active' : 'Inactive'}
                           </span>
                         </td>
+                        <td className="p-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openFacultyDetail(f.id)}
+                            disabled={loadingFacultyDetail}
+                            className="px-2.5 py-1 rounded-lg border border-purple-200 bg-purple-50/60 hover:bg-purple-100 text-purple-700 text-[11px] font-semibold cursor-pointer"
+                          >
+                            View Details
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -654,6 +712,100 @@ export default function Hod({ onBack }) {
               </div>
             </div>
           )}
+
+          {/* TAB: DEPARTMENT STUDENTS */}
+          {activeTab === 'Students' && (() => {
+            const q = studentSearch.trim().toLowerCase();
+            const filteredStudents = (studentsData?.students || []).filter((st) =>
+              !q ||
+              st.full_name.toLowerCase().includes(q) ||
+              st.student_number.toLowerCase().includes(q) ||
+              st.email.toLowerCase().includes(q) ||
+              st.course_name.toLowerCase().includes(q)
+            );
+            return (
+              <div className="space-y-6 animate-fade-in">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-lg font-bold text-slate-900">Department Students Directory</h1>
+                    <p className="text-xs text-slate-500">
+                      View enrolled students, attendance rates, and examination scores in {deptName}.
+                    </p>
+                  </div>
+                  <input
+                    type="text"
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    placeholder="Search by name, roll no, email, or course..."
+                    className="w-full sm:w-72 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-purple-500"
+                  />
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      <tr>
+                        <th className="p-3.5">Roll No</th>
+                        <th className="p-3.5">Student</th>
+                        <th className="p-3.5">Course / Sem</th>
+                        <th className="p-3.5 text-center">Attendance</th>
+                        <th className="p-3.5 text-center">Avg Marks</th>
+                        <th className="p-3.5 text-right">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="p-6 text-center text-slate-400">
+                            No students found matching your filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudents.map((st) => (
+                          <tr key={st.id} className="hover:bg-slate-50/50">
+                            <td className="p-3.5 font-mono text-[11px] font-semibold text-slate-700">{st.student_number}</td>
+                            <td className="p-3.5">
+                              <div className="font-semibold text-slate-900">{st.full_name}</div>
+                              <div className="text-slate-400 text-[11px]">{st.email}</div>
+                            </td>
+                            <td className="p-3.5 text-slate-600">{st.course_name} (Sem {st.semester})</td>
+                            <td className="p-3.5 text-center">
+                              {st.overall_attendance_pct !== null && st.overall_attendance_pct !== undefined ? (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                    Number(st.overall_attendance_pct) >= 75
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                                  }`}
+                                >
+                                  {st.overall_attendance_pct}%
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="p-3.5 text-center font-semibold text-slate-800">
+                              {st.avg_marks !== null && st.avg_marks !== undefined ? st.avg_marks : '—'}
+                            </td>
+                            <td className="p-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openStudentDetail(st.id)}
+                                disabled={loadingStudentDetail}
+                                className="px-2.5 py-1 rounded-lg border border-purple-200 bg-purple-50/60 hover:bg-purple-100 text-purple-700 text-[11px] font-semibold cursor-pointer"
+                              >
+                                View Record
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* TAB 3: COURSES & CURRICULUM */}
           {activeTab === 'Courses' && (
@@ -1855,6 +2007,163 @@ export default function Hod({ onBack }) {
           )}
         </main>
       </div>
+
+      {/* Faculty Details Modal */}
+      {selectedFacultyDetail?.faculty && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-xl border border-slate-200 space-y-5 text-xs">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">{selectedFacultyDetail.faculty.full_name}</h3>
+                <p className="text-slate-500">
+                  {selectedFacultyDetail.faculty.employee_number} &middot; {selectedFacultyDetail.faculty.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFacultyDetail(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Weekly Timetable</div>
+              {selectedFacultyDetail.timetable?.length ? (
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {selectedFacultyDetail.timetable.map((slot, i) => (
+                    <div key={i} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="font-semibold text-slate-900">
+                        {slot.day_name} &middot; {slot.start_time}–{slot.end_time}
+                      </div>
+                      <div className="text-slate-600">{slot.subject_code} &middot; {slot.subject_name}</div>
+                      <div className="text-slate-400">{slot.room_number} ({slot.building_name})</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-slate-400 italic">No timetable slots scheduled.</div>
+              )}
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Assigned Grading Tasks</div>
+                {selectedFacultyDetail.grading_tasks?.length ? (
+                  <div className="space-y-1.5">
+                    {selectedFacultyDetail.grading_tasks.map((g, i) => (
+                      <div key={i} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-slate-800">{g.subject_code} &middot; {g.exam_type}</div>
+                          <div className="text-slate-400">{g.exam_date}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${g.is_completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                          {g.marks_entered}/{g.enrolled_students}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-slate-400 italic">No grading tasks assigned.</div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">This Week&apos;s Attendance</div>
+                {selectedFacultyDetail.weekly_attendance_status?.length ? (
+                  <div className="space-y-1.5">
+                    {selectedFacultyDetail.weekly_attendance_status.map((w, i) => (
+                      <div key={i} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                        <div className="font-semibold text-slate-800">{w.subject_code}</div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${w.is_submitted ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                          {w.is_submitted ? 'Submitted' : 'Missing'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-slate-400 italic">No taught subjects.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Student Record Modal */}
+      {selectedStudentDetail?.student && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-xl border border-slate-200 space-y-5 text-xs">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">{selectedStudentDetail.student.full_name}</h3>
+                <p className="text-slate-500">
+                  {selectedStudentDetail.student.student_number} &middot; {selectedStudentDetail.student.course_name} (Sem {selectedStudentDetail.student.semester}) &middot; Overall Attendance:{' '}
+                  <strong>{selectedStudentDetail.overall_attendance?.percentage ?? 0}%</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStudentDetail(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Subject-Wise Attendance</div>
+              <table className="w-full text-left border border-slate-200 rounded-xl overflow-hidden">
+                <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase">
+                  <tr>
+                    <th className="p-2.5">Subject</th>
+                    <th className="p-2.5">Faculty</th>
+                    <th className="p-2.5 text-center">Present / Total</th>
+                    <th className="p-2.5 text-right">%</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedStudentDetail.subject_attendance?.map((sa, i) => (
+                    <tr key={i}>
+                      <td className="p-2.5 font-semibold text-slate-900">{sa.subject_code} &middot; {sa.subject_name}</td>
+                      <td className="p-2.5 text-slate-500">{sa.faculty_name}</td>
+                      <td className="p-2.5 text-center font-mono">{sa.present}/{sa.total_classes}</td>
+                      <td className="p-2.5 text-right font-bold">{sa.percentage}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Examination Marks</div>
+              <table className="w-full text-left border border-slate-200 rounded-xl overflow-hidden">
+                <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase">
+                  <tr>
+                    <th className="p-2.5">Subject</th>
+                    <th className="p-2.5">Exam</th>
+                    <th className="p-2.5">Date</th>
+                    <th className="p-2.5 text-right">Marks</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedStudentDetail.exam_marks?.map((em, i) => (
+                    <tr key={i}>
+                      <td className="p-2.5 font-semibold text-slate-900">{em.subject_code}</td>
+                      <td className="p-2.5 text-slate-600">{em.exam_type}</td>
+                      <td className="p-2.5 text-slate-400">{em.exam_date}</td>
+                      <td className="p-2.5 text-right font-bold text-slate-900">
+                        {em.marks_obtained !== null && em.marks_obtained !== undefined ? em.marks_obtained : 'Pending'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

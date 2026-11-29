@@ -60,4 +60,24 @@ async function removeFile(storagePath) {
   try { await fs.unlink(path.join(config.storageDir, storagePath)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
 
-module.exports = { processDocument, removeFile };
+const pendingQueue = [];
+let drainingQueue = false;
+
+function enqueueDocument(id) {
+  if (!pendingQueue.includes(id)) pendingQueue.push(id);
+  if (drainingQueue) return;
+  drainingQueue = true;
+  setImmediate(async () => {
+    try {
+      while (pendingQueue.length) {
+        const nextId = pendingQueue.shift();
+        await processDocument(nextId).catch((e) => console.error(e));
+      }
+    } finally {
+      drainingQueue = false;
+      if (pendingQueue.length) enqueueDocument(pendingQueue.shift());
+    }
+  });
+}
+
+module.exports = { processDocument, enqueueDocument, removeFile };

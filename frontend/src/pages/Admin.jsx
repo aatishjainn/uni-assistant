@@ -219,7 +219,12 @@ function UsersTab() {
       const payload = { ...editForm };
       if (!payload.password) delete payload.password;
       if (!payload.department_id) delete payload.department_id;
-      if (!payload.course_id) delete payload.course_id;
+      if (payload.role !== 'student') {
+        delete payload.course_id;
+        delete payload.semester;
+      } else if (!payload.course_id) {
+        delete payload.course_id;
+      }
       await api.updateUser(editingUser.id, payload);
       setInfo(`Updated user ${editingUser.full_name}.`);
       setEditingUser(null);
@@ -402,7 +407,7 @@ function UsersTab() {
                   <select
                     required={createForm.role === 'student' || createForm.role === 'teacher'}
                     value={createForm.department_id}
-                    onChange={(e) => setCreateForm({ ...createForm, department_id: e.target.value })}
+                    onChange={(e) => setCreateForm({ ...createForm, department_id: e.target.value, course_id: '' })}
                     className={fieldStyle}
                   >
                     <option value="">Select Department...</option>
@@ -467,11 +472,46 @@ function UsersTab() {
             </div>
             <div>
               <label className="text-[11px] font-semibold text-slate-700">Department</label>
-              <select value={editForm.department_id} onChange={(e) => setEditForm({ ...editForm, department_id: e.target.value })} className={fieldStyle}>
+              <select
+                required={editForm.role === 'student' || editForm.role === 'teacher'}
+                value={editForm.department_id}
+                onChange={(e) => setEditForm({ ...editForm, department_id: e.target.value, course_id: '' })}
+                className={fieldStyle}
+              >
                 <option value="">No Department Assigned</option>
                 {departments.map((d) => <option key={d.id} value={d.id}>{d.department_name}</option>)}
               </select>
             </div>
+            {editForm.role === 'student' && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-700">Course / Program</label>
+                  <select
+                    required
+                    value={editForm.course_id}
+                    onChange={(e) => setEditForm({ ...editForm, course_id: e.target.value })}
+                    className={fieldStyle}
+                  >
+                    <option value="">Select Course...</option>
+                    {courses
+                      .filter((c) => !editForm.department_id || c.department_id === editForm.department_id)
+                      .map((c) => <option key={c.id} value={c.id}>{c.course_name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-700">Current Semester</label>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={editForm.semester}
+                    onChange={(e) => setEditForm({ ...editForm, semester: Number(e.target.value) })}
+                    className={fieldStyle}
+                  />
+                </div>
+              </div>
+            )}
             <div>
               <label className="text-[11px] font-semibold text-slate-700">Reset Password (leave empty to keep current)</label>
               <input type="password" value={editForm.password} onChange={(e) => setEditForm({ ...editForm, password: e.target.value })} placeholder="Minimum 8 characters" className={fieldStyle} />
@@ -1305,13 +1345,19 @@ function FaqsTab() {
 }
 
 // ------------------------------------------------------------------ Documents Tab
+const fileId = (f) => `${f.name}:${f.size}:${f.lastModified}`;
+const defaultDocTitle = (name) => name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || name;
+const formatBytes = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
 function DocumentsTab() {
   const [docs, setDocs] = useState([]);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null); // { done, total, currentName }
+  const [dragging, setDragging] = useState(false);
   const [form, setForm] = useState({ title: '', document_type: 'policy', visibility: 'public', expires_at: '', approve: true });
-  const [file, setFile] = useState(null);
+  const [queuedFiles, setQueuedFiles] = useState([]); // [{ id, file, title, error }]
   const [fileKey, setFileKey] = useState(0);
 
   const load = useCallback(() => api.documents().then((r) => setDocs(r.documents)).catch((e) => setError(e.message)), []);
@@ -1326,30 +1372,90 @@ function DocumentsTab() {
     return () => clearInterval(t);
   }, [working, load]);
 
+  const addFiles = (fileList) => {
+    const incoming = Array.from(fileList || []);
+    if (!incoming.length) return;
+    const valid = incoming.filter((f) => /\.(pdf|docx)$/i.test(f.name));
+    const skipped = incoming.length - valid.length;
+    if (skipped > 0) {
+      setError(`Skipped ${skipped} unsupported file(s). Only PDF and DOCX files are accepted.`);
+    } else {
+      setError('');
+    }
+    if (!valid.length) return;
+
+    setQueuedFiles((prev) => {
+      const seen = new Set(prev.map((item) => item.id));
+      const added = valid
+        .filter((f) => !seen.has(fileId(f)))
+        .map((f) => ({ id: fileId(f), file: f, title: defaultDocTitle(f.name), error: '' }));
+      const next = [...prev, ...added];
+      if (next.length === 1 && prev.length === 0 && !form.title) {
+        setForm((cur) => ({ ...cur, title: next[0].title }));
+      }
+      return next;
+    });
+    setFileKey((k) => k + 1);
+  };
+
+  const removeQueuedFile = (id) => {
+    setQueuedFiles((prev) => prev.filter((item) => item.id !== id));
+  };
+
   async function submit(e) {
     e.preventDefault();
     setError('');
     setInfo('');
-    if (!file) return setError('Please select a valid PDF or DOCX file.');
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('title', form.title || file.name.replace(/\.[^.]+$/, ''));
-    fd.append('document_type', form.document_type);
-    fd.append('visibility', form.visibility);
-    fd.append('approve', String(form.approve));
-    if (form.expires_at) fd.append('expires_at', form.expires_at);
+    if (!queuedFiles.length) return setError('Please select one or more PDF or DOCX files.');
 
     setBusy(true);
+    const total = queuedFiles.length;
+    let uploadedCount = 0;
+    const failedItems = [];
+
     try {
-      await api.uploadDocument(fd);
-      setInfo('Document uploaded successfully. Parsing and embedding pipeline running in background.');
-      setFile(null);
+      for (let i = 0; i < total; i++) {
+        const item = queuedFiles[i];
+        setUploadProgress({ done: i, total, currentName: item.file.name });
+        const titleToUse = total === 1 && form.title.trim() ? form.title.trim() : (item.title.trim() || defaultDocTitle(item.file.name));
+        const fd = new FormData();
+        fd.append('file', item.file);
+        fd.append('title', titleToUse);
+        fd.append('document_type', form.document_type);
+        fd.append('visibility', form.visibility);
+        fd.append('approve', String(form.approve));
+        if (form.expires_at) fd.append('expires_at', form.expires_at);
+
+        try {
+          await api.uploadDocument(fd);
+          uploadedCount++;
+        } catch (err) {
+          failedItems.push({ ...item, error: err.message || 'Upload failed' });
+        }
+      }
+
+      setUploadProgress(null);
+      setQueuedFiles(failedItems);
       setFileKey((k) => k + 1);
-      setForm({ ...form, title: '' });
-      load();
-    } catch (err) {
-      setError(err.message);
+      if (uploadedCount > 0) {
+        setForm((cur) => ({ ...cur, title: '' }));
+        load();
+      }
+      if (failedItems.length === 0) {
+        setInfo(
+          uploadedCount === 1
+            ? 'Document uploaded successfully. Parsing and embedding pipeline queued in background.'
+            : `${uploadedCount} documents uploaded and queued sequentially for parsing and embedding.`
+        );
+      } else {
+        setError(
+          uploadedCount > 0
+            ? `${uploadedCount} of ${total} document(s) queued; ${failedItems.length} failed (see highlighted item(s) below).`
+            : failedItems[0].error
+        );
+      }
     } finally {
+      setUploadProgress(null);
       setBusy(false);
     }
   }
@@ -1371,38 +1477,122 @@ function DocumentsTab() {
 
       {/* Upload Box */}
       <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex items-center gap-2">
-          <Upload className="w-4 h-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">Ingest Knowledge Document</h3>
-          <span className="text-xs text-slate-400">· PDF or DOCX, max 10 MB</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Upload className="w-4 h-4 text-indigo-600" />
+            <h3 className="text-sm font-bold text-slate-900">Ingest Knowledge Documents</h3>
+            <span className="text-xs text-slate-400">· Select or drop one or multiple PDF / DOCX files (max 10 MB each)</span>
+          </div>
+          {queuedFiles.length > 0 && !busy && (
+            <button
+              type="button"
+              onClick={() => { setQueuedFiles([]); setForm({ ...form, title: '' }); }}
+              className="text-xs font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+            >
+              Clear queue ({queuedFiles.length})
+            </button>
+          )}
         </div>
 
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
+          <div
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              addFiles(e.dataTransfer.files);
+            }}
+            className={`sm:col-span-2 rounded-xl border-2 border-dashed p-4 transition-colors ${
+              dragging ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 bg-slate-50/40'
+            }`}
+          >
             <input
               key={fileKey}
               type="file"
               accept=".pdf,.docx"
-              onChange={(e) => setFile(e.target.files[0] || null)}
+              multiple
+              disabled={busy}
+              onChange={(e) => addFiles(e.target.files)}
               className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
             />
+            <p className="mt-1.5 text-[11px] text-slate-400">
+              Tip: Hold <kbd className="px-1 py-0.5 rounded bg-white border border-slate-200 text-slate-600">Ctrl</kbd> /{' '}
+              <kbd className="px-1 py-0.5 rounded bg-white border border-slate-200 text-slate-600">Shift</kbd> or drag multiple PDF/DOCX files here to index a batch at once.
+            </p>
           </div>
+
+          {queuedFiles.length > 1 && (
+            <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2 max-h-60 overflow-y-auto">
+              <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                Batch Queue ({queuedFiles.length} files — customize titles before indexing)
+              </div>
+              {queuedFiles.map((item) => (
+                <div
+                  key={item.id}
+                  className={`flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border p-2 bg-white ${
+                    item.error ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200/80'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 sm:w-56 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[10px] font-bold uppercase shrink-0">
+                      {item.file.name.split('.').pop()}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-800 truncate">{item.file.name}</div>
+                      <div className="text-[10px] text-slate-400">{formatBytes(item.file.size)}</div>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    disabled={busy}
+                    value={item.title}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setQueuedFiles((prev) => prev.map((x) => (x.id === item.id ? { ...x, title: val, error: '' } : x)));
+                    }}
+                    placeholder="Document title"
+                    className={fieldStyle}
+                  />
+                  {!busy && (
+                    <button
+                      type="button"
+                      onClick={() => removeQueuedFile(item.id)}
+                      className="text-slate-400 hover:text-rose-600 p-1 self-end sm:self-center shrink-0 cursor-pointer"
+                      aria-label={`Remove ${item.file.name}`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {item.error && <div className="text-[11px] text-rose-600 font-medium sm:col-span-2">{item.error}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {queuedFiles.length <= 1 && (
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+                Document Title
+              </label>
+              <input
+                className={fieldStyle}
+                value={form.title}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm({ ...form, title: val });
+                  if (queuedFiles.length === 1) {
+                    setQueuedFiles((prev) => prev.map((x, idx) => (idx === 0 ? { ...x, title: val } : x)));
+                  }
+                }}
+                placeholder="e.g. Examination Regulations 2026-27"
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-              Document Title
-            </label>
-            <input
-              className={fieldStyle}
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="e.g. Examination Regulations 2026-27"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-              Category
+              Category {queuedFiles.length > 1 ? '(Applied to Batch)' : ''}
             </label>
             <select
               className={fieldStyle}
@@ -1419,7 +1609,7 @@ function DocumentsTab() {
 
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-              Role Access Scope
+              Role Access Scope {queuedFiles.length > 1 ? '(Applied to Batch)' : ''}
             </label>
             <select
               className={fieldStyle}
@@ -1444,7 +1634,7 @@ function DocumentsTab() {
             />
           </div>
 
-          <div className="sm:col-span-2 flex items-center justify-between pt-2 border-t border-slate-100">
+          <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -1455,8 +1645,12 @@ function DocumentsTab() {
               <span>Approve immediately (Assistant RAG utilizes approved documents only)</span>
             </label>
 
-            <button type="submit" disabled={busy} className={btnPrimary}>
-              {busy ? 'Processing File…' : 'Upload & Index'}
+            <button type="submit" disabled={busy || queuedFiles.length === 0} className={btnPrimary}>
+              {uploadProgress
+                ? `Uploading ${uploadProgress.done + 1} of ${uploadProgress.total}…`
+                : queuedFiles.length > 1
+                ? `Upload & Index (${queuedFiles.length} Files)`
+                : 'Upload & Index'}
             </button>
           </div>
         </div>
@@ -1635,9 +1829,14 @@ function AdmissionCard({ item, onSaved }) {
 
         <div>
           <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-            Application Portal URL (https://)
+            External Application URL (Optional)
           </label>
-          <input className={fieldStyle} value={f.application_url} onChange={set('application_url')} />
+          <input
+            className={fieldStyle}
+            placeholder="Optional — built-in Admissions Portal is active"
+            value={f.application_url}
+            onChange={set('application_url')}
+          />
         </div>
 
         <div>

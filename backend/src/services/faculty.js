@@ -829,6 +829,152 @@ async function uploadWeeklyAttendanceFromFile(userId, subjectId, weekParam, file
   };
 }
 
+async function getScopedStudentRecord(userId, queryText, subjectCodeFilter = null) {
+  const fac = await getFacultyByUserId(userId);
+  const rawQuery = String(queryText || '').trim();
+  if (!rawQuery) {
+    return { found: false, note: 'Please provide a student name or roll number.' };
+  }
+
+  // Gather subjects taught by this faculty and examinations assigned to this faculty for grading
+  const [taughtRes, gradedExamsRes] = await Promise.all([
+    db.query('SELECT DISTINCT subject_id FROM faculty_subjects WHERE faculty_id = $1', [fac.id]),
+    db.query('SELECT id, subject_id FROM examinations WHERE grading_faculty_id = $1', [fac.id]),
+  ]);
+
+  const taughtSubjectIds = taughtRes.rows.map((r) => r.subject_id);
+  const gradedExamIds = gradedExamsRes.rows.map((r) => r.id);
+  const allScopedSubjectIds = [...new Set([...taughtSubjectIds, ...gradedExamsRes.rows.map((r) => r.subject_id)])];
+
+  if (!allScopedSubjectIds.length) {
+    return { found: false, note: 'No subjects or grading tasks are currently assigned to your faculty profile.' };
+  }
+
+  // Only inspect students enrolled in at least one subject taught or graded by this faculty
+  const rosterRes = await db.query(
+    `SELECT DISTINCT ON (s.id)
+            s.id AS student_id, s.student_number, u.full_name, c.course_name, s.semester
+       FROM student_enrollments en
+       JOIN students s ON s.id = en.student_id
+       JOIN users u ON u.id = s.user_id
+       JOIN courses c ON c.id = s.course_id
+      WHERE en.subject_id = ANY($1::uuid[])
+        AND u.is_active = TRUE
+      ORDER BY s.id`,
+    [allScopedSubjectIds]
+  );
+
+  const qLower = rawQuery.toLowerCase();
+  const qTokens = qLower.match(/[a-z0-9]+/g) || [];
+  const qTokenSet = new Set(qTokens);
+
+  let matched = rosterRes.rows.filter((st) => {
+    const num = String(st.student_number || '').toLowerCase();
+    return num && (qLower === num || qTokenSet.has(num));
+  });
+
+  if (!matched.length) {
+    matched = rosterRes.rows.filter((st) => qLower.includes(String(st.full_name || '').toLowerCase()));
+  }
+
+  if (!matched.length) {
+    matched = rosterRes.rows.filter((st) => {
+      const nameParts = (String(st.full_name || '').toLowerCase().match(/[a-z]+/g) || []).filter((p) => p.length >= 3);
+      return nameParts.some((part) => qTokenSet.has(part));
+    });
+  }
+
+  if (!matched.length) {
+    return {
+      found: false,
+      note: 'No student matching that name or roll number is enrolled in your assigned subjects or grading tasks.',
+    };
+  }
+
+  if (matched.length > 1) {
+    return {
+      found: false,
+      ambiguous: true,
+      matching_students: matched.map((m) => ({
+        student_number: m.student_number,
+        full_name: m.full_name,
+        course_name: m.course_name,
+        semester: m.semester,
+      })),
+      note: 'Multiple students in your classes matched that query. Please specify the full name or student roll number.',
+    };
+  }
+
+  const student = matched[0];
+  let requestedCode = subjectCodeFilter ? String(subjectCodeFilter).trim().toUpperCase() : null;
+  if (!requestedCode) {
+    const codeMatch = /\b([A-Za-z]{2,6}\d{3})\b/.exec(rawQuery);
+    if (codeMatch) requestedCode = codeMatch[1].toUpperCase();
+  }
+
+  const [attRes, marksRes] = await Promise.all([
+    taughtSubjectIds.length
+      ? db.query(
+          `SELECT sub.subject_code, sub.subject_name,
+                  COUNT(a.id)::int AS total_classes,
+                  COUNT(a.id) FILTER (WHERE a.status = 'present')::int AS present,
+                  COUNT(a.id) FILTER (WHERE a.status = 'absent')::int AS absent,
+                  COUNT(a.id) FILTER (WHERE a.status = 'leave')::int AS leave,
+                  COALESCE(ROUND(100.0 * COUNT(a.id) FILTER (WHERE a.status = 'present') / NULLIF(COUNT(a.id), 0), 1), 0)::float8 AS percentage
+             FROM student_enrollments en
+             JOIN subjects sub ON sub.id = en.subject_id
+             LEFT JOIN attendance a ON a.student_id = en.student_id AND a.subject_id = sub.id
+            WHERE en.student_id = $1
+              AND sub.id = ANY($2::uuid[])
+              AND ($3::text IS NULL OR UPPER(sub.subject_code) = $3::text)
+            GROUP BY sub.id, sub.subject_code, sub.subject_name
+            ORDER BY sub.subject_code`,
+          [student.student_id, taughtSubjectIds, requestedCode]
+        )
+      : { rows: [] },
+    db.query(
+      `SELECT sub.subject_code, sub.subject_name, e.exam_type,
+              to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
+              CASE WHEN m.marks_obtained IS NULL THEN NULL ELSE m.marks_obtained::float8 END AS marks_obtained
+         FROM examinations e
+         JOIN subjects sub ON sub.id = e.subject_id
+         JOIN student_enrollments en ON en.subject_id = sub.id AND en.student_id = $1
+         LEFT JOIN student_marks m ON m.examination_id = e.id AND m.student_id = $1
+        WHERE (sub.id = ANY($2::uuid[]) OR e.id = ANY($3::uuid[]))
+          AND ($4::text IS NULL OR UPPER(sub.subject_code) = $4::text)
+        ORDER BY e.exam_date DESC, sub.subject_code`,
+      [student.student_id, taughtSubjectIds, gradedExamIds, requestedCode]
+    ),
+  ]);
+
+  if (requestedCode && !attRes.rows.length && !marksRes.rows.length) {
+    return {
+      found: false,
+      student: {
+        student_number: student.student_number,
+        full_name: student.full_name,
+        course_name: student.course_name,
+        semester: student.semester,
+      },
+      requested_subject_code: requestedCode,
+      note: `${student.full_name} has no records for ${requestedCode} within your assigned subjects or grading tasks.`,
+    };
+  }
+
+  return {
+    found: true,
+    student: {
+      student_number: student.student_number,
+      full_name: student.full_name,
+      course_name: student.course_name,
+      semester: student.semester,
+    },
+    ...(requestedCode ? { filtered_subject_code: requestedCode } : {}),
+    subject_attendance: attRes.rows,
+    subject_exam_marks: marksRes.rows,
+  };
+}
+
 module.exports = {
   getFacultyByUserId,
   getGradingTasks,
@@ -840,4 +986,5 @@ module.exports = {
   getBlankAttendanceCsv,
   getWeeklyAttendanceRecords,
   uploadWeeklyAttendanceFromFile,
+  getScopedStudentRecord,
 };

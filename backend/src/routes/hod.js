@@ -18,6 +18,24 @@ router.get('/faculty', asyncHandler(async (req, res) => {
   res.json(await hod.getDepartmentFaculty(req.user.id));
 }));
 
+router.get('/faculty/:id', asyncHandler(async (req, res) => {
+  if (!uuid.safeParse(req.params.id).success) return bad(res, 'Invalid faculty id');
+  const detail = await hod.getScopedFacultyDetail(req.user.id, req.params.id);
+  if (!detail.found) return res.status(404).json({ error: detail.note || 'Faculty member not found in your department' });
+  res.json(detail);
+}));
+
+router.get('/students', asyncHandler(async (req, res) => {
+  res.json(await hod.getDepartmentStudents(req.user.id, typeof req.query.q === 'string' ? req.query.q : ''));
+}));
+
+router.get('/students/:id', asyncHandler(async (req, res) => {
+  if (!uuid.safeParse(req.params.id).success) return bad(res, 'Invalid student id');
+  const detail = await hod.getScopedStudentDetail(req.user.id, req.params.id);
+  if (!detail.found) return res.status(404).json({ error: detail.note || 'Student not found in your department' });
+  res.json(detail);
+}));
+
 router.get('/courses', asyncHandler(async (req, res) => {
   res.json(await hod.getDepartmentCourses(req.user.id));
 }));

@@ -120,14 +120,6 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
       );
       setForm((prev) => ({
         ...prev,
-        phone: '',
-        date_of_birth: '',
-        address: '',
-        previous_qualification: '',
-        previous_institution: '',
-        percentage_or_gpa: '',
-        guardian_name: '',
-        guardian_phone: '',
         statement_of_purpose: '',
       }));
       await loadAll();

@@ -6,7 +6,7 @@
 const db = require('../db');
 const audit = require('../audit');
 const config = require('../config');
-const { addDays, getCurrentWeekStart, SHORT_DAY_NAMES } = require('./time');
+const { DAY_NAMES, addDays, getCurrentWeekStart, SHORT_DAY_NAMES } = require('./time');
 
 async function getHodDepartment(userId) {
   const { rows } = await db.query(
@@ -988,6 +988,293 @@ async function scheduleSubjectTimetableSlot(userId, subjectId, { faculty_id, cla
   };
 }
 
+function matchPersonRows(rows, rawQuery, idField, codeField) {
+  const qLower = String(rawQuery || '').trim().toLowerCase();
+  if (!qLower) return [];
+  const uuidHit = rows.filter((r) => String(r[idField] || '').toLowerCase() === qLower);
+  if (uuidHit.length) return uuidHit;
+
+  const qTokens = qLower.match(/[a-z0-9]+/g) || [];
+  const qTokenSet = new Set(qTokens);
+
+  const codeHit = rows.filter((r) => {
+    const code = String(r[codeField] || '').toLowerCase();
+    return code && (qLower === code || qTokenSet.has(code));
+  });
+  if (codeHit.length) return codeHit;
+
+  const fullHit = rows.filter((r) => qLower.includes(String(r.full_name || '').toLowerCase()));
+  if (fullHit.length) return fullHit;
+
+  return rows.filter((r) => {
+    const parts = (String(r.full_name || '').toLowerCase().match(/[a-z]+/g) || []).filter((p) => p.length >= 3);
+    return parts.some((part) => qTokenSet.has(part));
+  });
+}
+
+async function getDepartmentStudents(userId, search = '') {
+  const dept = await getHodDepartment(userId);
+  const q = String(search || '').trim().toLowerCase();
+  const params = [dept.id];
+  let searchFilter = '';
+  if (q) {
+    params.push(`%${q}%`);
+    searchFilter = ` AND (LOWER(u.full_name) LIKE $2 OR LOWER(s.student_number) LIKE $2 OR LOWER(u.email) LIKE $2 OR LOWER(c.course_name) LIKE $2)`;
+  }
+
+  const { rows } = await db.query(
+    `SELECT s.id, s.student_number, u.full_name, u.email, u.is_active,
+            c.course_name, s.semester,
+            COALESCE(att.total_classes, 0)::int AS total_classes,
+            COALESCE(att.present_classes, 0)::int AS present_classes,
+            att.overall_attendance_pct,
+            COALESCE(mk.exams_taken, 0)::int AS exams_taken,
+            mk.avg_marks
+       FROM students s
+       JOIN users u ON u.id = s.user_id
+       JOIN courses c ON c.id = s.course_id
+       LEFT JOIN (
+         SELECT a.student_id,
+                COUNT(*)::int AS total_classes,
+                COUNT(*) FILTER (WHERE a.status = 'present')::int AS present_classes,
+                ROUND(100.0 * COUNT(*) FILTER (WHERE a.status = 'present') / NULLIF(COUNT(*), 0), 1)::float8 AS overall_attendance_pct
+           FROM attendance a
+           JOIN subjects sub ON sub.id = a.subject_id
+           JOIN courses sc ON sc.id = sub.course_id
+          WHERE sc.department_id = $1
+          GROUP BY a.student_id
+       ) att ON att.student_id = s.id
+       LEFT JOIN (
+         SELECT m.student_id,
+                COUNT(*)::int AS exams_taken,
+                ROUND(AVG(m.marks_obtained), 1)::float8 AS avg_marks
+           FROM student_marks m
+           JOIN examinations e ON e.id = m.examination_id
+           JOIN subjects sub ON sub.id = e.subject_id
+           JOIN courses sc ON sc.id = sub.course_id
+          WHERE sc.department_id = $1
+          GROUP BY m.student_id
+       ) mk ON mk.student_id = s.id
+      WHERE s.department_id = $1${searchFilter}
+      ORDER BY c.course_name, s.semester, s.student_number`,
+    params
+  );
+
+  return {
+    department: dept.department_name,
+    students: rows,
+  };
+}
+
+async function getScopedStudentDetail(userId, studentRef) {
+  const dept = await getHodDepartment(userId);
+  const raw = String(studentRef || '').trim();
+  if (!raw) {
+    return { found: false, note: 'Please specify a student name or roll number.' };
+  }
+
+  const rosterRes = await db.query(
+    `SELECT s.id, s.student_number, u.full_name, u.email, u.is_active,
+            c.course_name, s.semester
+       FROM students s
+       JOIN users u ON u.id = s.user_id
+       JOIN courses c ON c.id = s.course_id
+      WHERE s.department_id = $1
+      ORDER BY u.full_name`,
+    [dept.id]
+  );
+
+  const matched = matchPersonRows(rosterRes.rows, raw, 'id', 'student_number');
+  if (!matched.length) {
+    return {
+      found: false,
+      note: `No student matching "${raw}" was found in the ${dept.department_name} department.`,
+    };
+  }
+  if (matched.length > 1) {
+    return {
+      found: false,
+      ambiguous: true,
+      matching_students: matched.map((m) => ({
+        student_number: m.student_number,
+        full_name: m.full_name,
+        course_name: m.course_name,
+        semester: m.semester,
+      })),
+      note: 'Multiple students in your department matched that query. Please specify the full name or roll number.',
+    };
+  }
+
+  const student = matched[0];
+  const [attRes, marksRes] = await Promise.all([
+    db.query(
+      `SELECT sub.subject_code, sub.subject_name,
+              COALESCE(STRING_AGG(DISTINCT fu.full_name, ', '), 'Unassigned') AS faculty_name,
+              COUNT(a.id)::int AS total_classes,
+              COUNT(a.id) FILTER (WHERE a.status = 'present')::int AS present,
+              COUNT(a.id) FILTER (WHERE a.status = 'absent')::int AS absent,
+              COUNT(a.id) FILTER (WHERE a.status = 'leave')::int AS leave,
+              COALESCE(ROUND(100.0 * COUNT(a.id) FILTER (WHERE a.status = 'present') / NULLIF(COUNT(a.id), 0), 1), 0)::float8 AS percentage
+         FROM student_enrollments en
+         JOIN subjects sub ON sub.id = en.subject_id
+         JOIN courses c ON c.id = sub.course_id
+         LEFT JOIN faculty_subjects fs ON fs.subject_id = sub.id
+         LEFT JOIN faculty f ON f.id = fs.faculty_id
+         LEFT JOIN users fu ON fu.id = f.user_id
+         LEFT JOIN attendance a ON a.student_id = en.student_id AND a.subject_id = sub.id
+        WHERE en.student_id = $1 AND c.department_id = $2
+        GROUP BY sub.id, sub.subject_code, sub.subject_name
+        ORDER BY sub.subject_code`,
+      [student.id, dept.id]
+    ),
+    db.query(
+      `SELECT sub.subject_code, sub.subject_name, e.exam_type,
+              to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
+              CASE WHEN m.marks_obtained IS NULL THEN NULL ELSE m.marks_obtained::float8 END AS marks_obtained
+         FROM examinations e
+         JOIN subjects sub ON sub.id = e.subject_id
+         JOIN courses c ON c.id = sub.course_id
+         JOIN student_enrollments en ON en.subject_id = sub.id AND en.student_id = $1
+         LEFT JOIN student_marks m ON m.examination_id = e.id AND m.student_id = $1
+        WHERE c.department_id = $2
+        ORDER BY e.exam_date DESC, sub.subject_code`,
+      [student.id, dept.id]
+    ),
+  ]);
+
+  const totalPresent = attRes.rows.reduce((n, r) => n + r.present, 0);
+  const totalClasses = attRes.rows.reduce((n, r) => n + r.total_classes, 0);
+
+  return {
+    found: true,
+    department: dept.department_name,
+    student,
+    overall_attendance: {
+      present: totalPresent,
+      total: totalClasses,
+      percentage: totalClasses > 0 ? Math.round((1000 * totalPresent) / totalClasses) / 10 : 0,
+    },
+    subject_attendance: attRes.rows,
+    exam_marks: marksRes.rows,
+  };
+}
+
+async function getScopedFacultyDetail(userId, teacherRef) {
+  const dept = await getHodDepartment(userId);
+  const raw = String(teacherRef || '').trim();
+  if (!raw) {
+    return { found: false, note: 'Please specify a faculty name or employee number.' };
+  }
+
+  const rosterRes = await db.query(
+    `SELECT f.id, f.employee_number, u.full_name, u.email, u.is_active
+       FROM faculty f
+       JOIN users u ON u.id = f.user_id
+      WHERE f.department_id = $1
+      ORDER BY u.full_name`,
+    [dept.id]
+  );
+
+  const matched = matchPersonRows(rosterRes.rows, raw, 'id', 'employee_number');
+  if (!matched.length) {
+    return {
+      found: false,
+      note: `No faculty member matching "${raw}" was found in the ${dept.department_name} department.`,
+    };
+  }
+  if (matched.length > 1) {
+    return {
+      found: false,
+      ambiguous: true,
+      matching_faculty: matched.map((m) => ({
+        employee_number: m.employee_number,
+        full_name: m.full_name,
+        email: m.email,
+      })),
+      note: 'Multiple faculty members in your department matched that query. Please specify the full name or employee number.',
+    };
+  }
+
+  const fac = matched[0];
+  const weekStart = getCurrentWeekStart(config.tz);
+  const weekEnd = addDays(weekStart, 6);
+
+  const [subjectsRes, timetableRes, gradingRes, attendanceSheetRes] = await Promise.all([
+    db.query(
+      `SELECT sub.subject_code, sub.subject_name, c.course_name, sub.semester, fs.academic_year,
+              (SELECT COUNT(DISTINCT en.student_id)::int FROM student_enrollments en WHERE en.subject_id = sub.id) AS enrolled_students
+         FROM faculty_subjects fs
+         JOIN subjects sub ON sub.id = fs.subject_id
+         JOIN courses c ON c.id = sub.course_id
+        WHERE fs.faculty_id = $1 AND c.department_id = $2
+        ORDER BY sub.subject_code`,
+      [fac.id, dept.id]
+    ),
+    db.query(
+      `SELECT t.day_of_week,
+              to_char(t.start_time, 'HH24:MI') AS start_time,
+              to_char(t.end_time, 'HH24:MI') AS end_time,
+              sub.subject_code, sub.subject_name, c.course_name, sub.semester,
+              cr.room_number, b.building_name
+         FROM timetables t
+         JOIN subjects sub ON sub.id = t.subject_id
+         JOIN courses c ON c.id = sub.course_id
+         JOIN classrooms cr ON cr.id = t.classroom_id
+         JOIN buildings b ON b.id = cr.building_id
+        WHERE t.faculty_id = $1 AND c.department_id = $2
+        ORDER BY t.day_of_week, t.start_time`,
+      [fac.id, dept.id]
+    ),
+    db.query(
+      `SELECT e.id, sub.subject_code, sub.subject_name, e.exam_type,
+              to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
+              (SELECT COUNT(DISTINCT en.student_id)::int FROM student_enrollments en WHERE en.subject_id = sub.id) AS enrolled_students,
+              (SELECT COUNT(*)::int FROM student_marks m WHERE m.examination_id = e.id) AS marks_entered
+         FROM examinations e
+         JOIN subjects sub ON sub.id = e.subject_id
+         JOIN courses c ON c.id = sub.course_id
+        WHERE e.grading_faculty_id = $1 AND c.department_id = $2
+        ORDER BY e.exam_date DESC, sub.subject_code`,
+      [fac.id, dept.id]
+    ),
+    db.query(
+      `SELECT sub.subject_code, sub.subject_name,
+              to_char(was.submitted_at, 'YYYY-MM-DD HH24:MI') AS submitted_at,
+              (SELECT COUNT(DISTINCT en.student_id)::int FROM student_enrollments en WHERE en.subject_id = sub.id) AS enrolled_students,
+              (SELECT COUNT(*)::int FROM attendance a WHERE a.subject_id = sub.id AND a.class_date BETWEEN $3::date AND $4::date) AS records_in_week
+         FROM faculty_subjects fs
+         JOIN subjects sub ON sub.id = fs.subject_id
+         JOIN courses c ON c.id = sub.course_id
+         LEFT JOIN weekly_attendance_submissions was ON was.subject_id = sub.id AND was.week_start = $3::date
+        WHERE fs.faculty_id = $1 AND c.department_id = $2
+        ORDER BY sub.subject_code`,
+      [fac.id, dept.id, weekStart, weekEnd]
+    ),
+  ]);
+
+  return {
+    found: true,
+    department: dept.department_name,
+    faculty: {
+      ...fac,
+      weekly_classes: timetableRes.rows.length,
+    },
+    assigned_subjects: subjectsRes.rows,
+    timetable: timetableRes.rows.map((r) => ({ ...r, day_name: DAY_NAMES[r.day_of_week] })),
+    grading_tasks: gradingRes.rows.map((g) => ({
+      ...g,
+      is_completed: g.enrolled_students > 0 && g.marks_entered >= g.enrolled_students,
+    })),
+    weekly_attendance_status: attendanceSheetRes.rows.map((s) => ({
+      subject_code: s.subject_code,
+      subject_name: s.subject_name,
+      week_start: weekStart,
+      is_submitted: Boolean(s.submitted_at) || (s.enrolled_students > 0 && s.records_in_week > 0),
+      submitted_at: s.submitted_at || null,
+    })),
+  };
+}
+
 module.exports = {
   getHodDepartment,
   getDepartmentOverview,
@@ -1008,4 +1295,7 @@ module.exports = {
   assignSubjectFaculty,
   sendAttendanceReminder,
   scheduleSubjectTimetableSlot,
+  getDepartmentStudents,
+  getScopedStudentDetail,
+  getScopedFacultyDetail,
 };

@@ -257,3 +257,56 @@ test('the classifier can hand complex requests to the agent; plain requests neve
   assert.strictEqual(classifyCalls, 0);                                            // agent switch skips classification
   ai.classify = originals.classify;
 });
+
+test('teacher in agent mode can look up a student in their own subjects, but is blocked from staff snooping', async () => {
+  // Teacher asking about an enrolled student reaches the planner and runs teacher_student_record
+  script = (p, n) => n === 1
+    ? calls(['teacher_student_record', { student: 'Riya Patel', subject_code: 'BCA401' }])
+    : final(`Riya Patel has ${p.observations[0].result.subject_attendance[0].percentage}% attendance and ${p.observations[0].result.subject_exam_marks.find((m) => m.marks_obtained !== null).marks_obtained} marks in BCA401.`);
+  const r = await run('teacher@uni.test', "What is Riya Patel's attendance and marks in BCA401?");
+  assert.strictEqual(r.status, 200);
+  assert.match(r.json.answer, /Riya Patel has 90% attendance/);
+  assert.strictEqual(obsOf(1)[0].ok, true);
+  assert.ok(!JSON.stringify(obsOf(1)[0].result).includes('BCA403'));
+
+  // Teacher asking about another staff member is blocked before planner runs
+  plans.length = 0;
+  script = () => final('should never reach');
+  const blocked = await run('teacher@uni.test', "Show Neha Gupta's timetable");
+  assert.strictEqual(blocked.status, 200);
+  assert.match(blocked.json.answer, /only share your own records/);
+  assert.strictEqual(plans.length, 0);
+
+  // Only teacher role receives teacher_student_record in availableTools
+  assert.ok(agent.availableTools('teacher').has('teacher_student_record'));
+  for (const role of ['student', 'hod', 'admin', 'applicant', 'visitor']) {
+    assert.ok(!agent.availableTools(role).has('teacher_student_record'), role);
+  }
+});
+
+test('hod in agent mode can look up department students and teachers, but is blocked from cross-HOD/admin snooping', async () => {
+  script = (p, n) => n === 1
+    ? calls(['hod_student_record', { student: 'Riya Patel' }], ['hod_faculty_detail', { teacher: 'Rahul Verma' }])
+    : final(`Riya has ${p.observations[0].result.overall_attendance.percentage}% attendance and Rahul teaches ${p.observations[1].result.assigned_subjects.length} subjects.`);
+  const r = await run('hod@uni.test', "Show Riya Patel's attendance and Prof. Rahul Verma's subjects");
+  assert.strictEqual(r.status, 200);
+  assert.match(r.json.answer, /Riya has 90% attendance and Rahul teaches 2 subjects/);
+  assert.strictEqual(obsOf(1)[0].result.found, true);
+  assert.strictEqual(obsOf(1)[1].result.found, true);
+
+  // Asking about another HOD/Admin is blocked before planner runs
+  plans.length = 0;
+  script = () => final('should never reach');
+  const blocked = await run('hod@uni.test', 'Check Dr. Anil Kapoor records');
+  assert.strictEqual(blocked.status, 200);
+  assert.match(blocked.json.answer, /only share your own records/);
+  assert.strictEqual(plans.length, 0);
+
+  // Only hod role receives hod_student_record and hod_faculty_detail
+  assert.ok(agent.availableTools('hod').has('hod_student_record'));
+  assert.ok(agent.availableTools('hod').has('hod_faculty_detail'));
+  for (const role of ['student', 'teacher', 'admin', 'applicant', 'visitor']) {
+    assert.ok(!agent.availableTools(role).has('hod_student_record'), role);
+    assert.ok(!agent.availableTools(role).has('hod_faculty_detail'), role);
+  }
+});

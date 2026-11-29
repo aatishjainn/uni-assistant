@@ -14,25 +14,59 @@ function metres(a, b) {                                   // great-circle distan
 
 const KEYWORDS = {
   'Library': 'books reading room study',
+  'Reading Room': 'quiet study tables books',
   'Seminar Hall': 'auditorium hall events seminar',
   'Administrative Office': 'admin office administration fees',
+  'Admissions Office': 'admission apply enrollment helpdesk',
+  'Student Helpdesk': 'helpdesk support id card general inquiry',
+  'Reprographics & Print': 'print photocopy stationery xerox',
   'Computer Lab 1': 'lab1 cs computers practical',
   'Computer Lab 2': 'lab2 computers practical',
+  'Data Science Lab': 'data analytics ml python workstation',
+  'AI & Robotics Lab': 'robotics ai hardware embedded',
   'Examination Department': 'exam exams examination controller results hall ticket',
-  'HOD Office - Computer Science': 'hod head of department cs',
-  'Staff Room': 'faculty teachers staff',
+  'IT Support Desk': 'wifi laptop tech support',
   'Server Room': 'it servers network',
+  'HOD Office - Computer Science': 'hod head of department cs',
+  'Department Head - Management': 'management bba head office',
+  'Conference Room': 'meeting boardroom conference',
+  'Placement & Career Cell': 'placements jobs internships career',
+  'IQAC Quality Cell': 'accreditation quality audit academic cell',
+  'Staff Room': 'faculty teachers staff',
+  'Faculty Lounge': 'teachers faculty break room',
   'Cafeteria': 'canteen food cafe snacks',
+  'Student Common Room': 'lounge recreation indoor games hangout',
+  'Bookstore & Stationery': 'books notebooks pen store',
+  'Medical & First Aid Room': 'clinic health doctor nurse first aid',
+  'Sports & Recreation Room': 'sports gym athletics equipment',
+  'Student Counseling Cell': 'counselor wellbeing mentorship',
+  'Lecture Hall 101': 'lecture classroom hall 101',
+  'Lecture Hall 102': 'lecture classroom hall 102',
+  'Language & Communication Lab': 'english communication audio studio',
+  'Digital Studio 104': 'media recording presentation studio',
+  'Tutorial Room 105': 'tutorial class 105',
+  'Tutorial Room 106': 'tutorial class 106',
+  'Reading Lounge 1F': 'study lounge reading',
   'Room 201 (BCA)': 'bca classroom class 201',
   'Room 202 (BCA)': 'bca classroom class 202',
   'Room 203 (MCA)': 'mca classroom class 203',
+  'Seminar Room 204': 'seminar presentation room 204',
+  'Project Work Studio': 'project capstone coding room',
+  'BCA Study Hub': 'bca study group discussion',
+  'MCA Innovation Lab': 'mca research innovation workspace',
   'Room 301 (BBA)': 'bba classroom class 301',
+  'Room 302 (BBA)': 'bba classroom class 302',
+  'Case Study Room 303': 'management case study room 303',
+  'Business Analytics Lab': 'business analytics bi spreadsheet',
+  'Commerce Seminar Room': 'commerce management seminar',
+  'Entrepreneurship Cell': 'startup incubation ecell',
+  'Management Reading Room': 'management journals reading',
 };
 
 module.exports = async function seedCampus(c, { main, acad, rooms }) {
   const one = async (sql, args) => (await c.query(sql, args)).rows[0].id;
-  await c.query('UPDATE buildings SET description = $2 WHERE id = $1', [main, 'Administration, library, computer labs, examination department and HOD office']);
-  await c.query('UPDATE buildings SET description = $2 WHERE id = $1', [acad, 'Classrooms and cafeteria']);
+  await c.query('UPDATE buildings SET description = $2 WHERE id = $1', [main, 'Administration, library, labs, examination department, and faculty offices']);
+  await c.query('UPDATE buildings SET description = $2 WHERE id = $1', [acad, 'Lecture halls, BCA/MCA/BBA classrooms, study hubs, and cafeteria']);
   const gate = await one("INSERT INTO buildings (building_name, latitude, longitude, description) VALUES ('Main Gate', 23.2594, 77.4120, 'Main entrance of the campus') RETURNING id");
   const B = {
     MB: { id: main, name: 'Main Block', lat: 23.2599, lon: 77.4126 },
@@ -55,7 +89,7 @@ module.exports = async function seedCampus(c, { main, acad, rooms }) {
   const ensureRoom = async (b, name, floor, type) => rooms[name] || (rooms[name] = await one(
     'INSERT INTO classrooms (building_id, room_number, floor_number, room_type) VALUES ($1,$2,$3,$4) RETURNING id', [b.id, name, floor, type]));
 
-  // one floor: a corridor with junctions, stairs at one end, a lift at the other, rooms hanging off the corridor
+  // one floor: a central corridor (y=15) with 4 bay junctions, stairs at west end, lift at east end, north (y=4.5) & south (y=25.5) rooms
   async function floor(bKey, f, cfg) {
     const b = B[bKey], P = `${bKey}${f}`;
     for (const [i, x] of cfg.j.entries()) {
@@ -82,23 +116,100 @@ module.exports = async function seedCampus(c, { main, acad, rooms }) {
 
   await addNode({ key: 'GATE', b: B.GATE, floor: 0, name: 'Main Gate', type: 'entrance', x: 0, y: 0, qr: 'QR-GATE', keywords: 'entrance gate campus' });
 
-  // Main Block: floors 0-2 (corridor junctions at x = 10, 30, 50)
-  const mbJ = [10, 30, 50];
-  await floor('MB', 0, { j: mbJ, stairs: 4, lift: 56, entrance: [30, 28, 1],
-    rooms: [['Library', 10, 5, 0, { roomType: 'library' }], ['Seminar Hall', 30, 5, 1, { roomType: 'hall' }], ['Administrative Office', 50, 5, 2, { roomType: 'office' }]] });
-  await floor('MB', 1, { j: mbJ, stairs: 4, lift: 56,
-    rooms: [['Computer Lab 1', 10, 5, 0, { roomType: 'lab' }], ['Computer Lab 2', 30, 5, 1, { roomType: 'lab' }],
-      ['Examination Department', 50, 5, 2, { roomType: 'office' }], ['Server Room', 30, 25, 1, { roomType: 'office', pub: false }]] });
-  await floor('MB', 2, { j: mbJ, stairs: 4, lift: 56,
-    rooms: [['HOD Office - Computer Science', 10, 5, 0, { roomType: 'office' }], ['Staff Room', 30, 5, 1, { roomType: 'office', pub: false }]] });
+  // Main Block: floors 0-2 (corridor junctions at x = 14, 28, 42, 56; north wing y = 4.5, south wing y = 25.5)
+  const mbJ = [14, 28, 42, 56];
+  await floor('MB', 0, {
+    j: mbJ, stairs: 4, lift: 66, entrance: [28, 26, 1],
+    rooms: [
+      ['Library', 14, 4.5, 0, { roomType: 'library' }],
+      ['Reading Room', 28, 4.5, 1, { roomType: 'library' }],
+      ['Seminar Hall', 42, 4.5, 2, { roomType: 'hall' }],
+      ['Administrative Office', 56, 4.5, 3, { roomType: 'office' }],
+      ['Admissions Office', 14, 25.5, 0, { roomType: 'office' }],
+      ['Reprographics & Print', 42, 25.5, 2, { roomType: 'office' }],
+      ['Restrooms - Main G', 56, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
+  await floor('MB', 1, {
+    j: mbJ, stairs: 4, lift: 66,
+    rooms: [
+      ['Computer Lab 1', 14, 4.5, 0, { roomType: 'lab' }],
+      ['Computer Lab 2', 28, 4.5, 1, { roomType: 'lab' }],
+      ['Data Science Lab', 42, 4.5, 2, { roomType: 'lab' }],
+      ['Examination Department', 56, 4.5, 3, { roomType: 'office' }],
+      ['AI & Robotics Lab', 14, 25.5, 0, { roomType: 'lab' }],
+      ['IT Support Desk', 28, 25.5, 1, { roomType: 'office' }],
+      ['Server Room', 42, 25.5, 2, { roomType: 'office', pub: false }],
+      ['Restrooms - Main 1', 56, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
+  await floor('MB', 2, {
+    j: mbJ, stairs: 4, lift: 66,
+    rooms: [
+      ['HOD Office - Computer Science', 14, 4.5, 0, { roomType: 'office' }],
+      ['Department Head - Management', 28, 4.5, 1, { roomType: 'office' }],
+      ['Conference Room', 42, 4.5, 2, { roomType: 'hall' }],
+      ['Placement & Career Cell', 56, 4.5, 3, { roomType: 'office' }],
+      ['Staff Room', 14, 25.5, 0, { roomType: 'office', pub: false }],
+      ['Faculty Lounge', 28, 25.5, 1, { roomType: 'office', pub: false }],
+      ['IQAC Quality Cell', 42, 25.5, 2, { roomType: 'office' }],
+      ['Restrooms - Main 2', 56, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
 
-  // Academic Block: floors 0-3 (junctions at x = 8, 20, 32)
-  const abJ = [8, 20, 32];
-  await floor('AB', 0, { j: abJ, stairs: 2, lift: 38, entrance: [20, 28, 1], rooms: [['Cafeteria', 20, 5, 1, { roomType: 'cafeteria' }]] });
-  await floor('AB', 1, { j: abJ, stairs: 2, lift: 38 });
-  await floor('AB', 2, { j: abJ, stairs: 2, lift: 38,
-    rooms: [['Room 201 (BCA)', 8, 5, 0], ['Room 202 (BCA)', 20, 5, 1], ['Room 203 (MCA)', 32, 5, 2]] });
-  await floor('AB', 3, { j: abJ, stairs: 2, lift: 38, rooms: [['Room 301 (BBA)', 8, 5, 0]] });
+  // Academic Block: floors 0-3 (corridor junctions at x = 13, 26, 39, 52; north wing y = 4.5, south wing y = 25.5)
+  const abJ = [13, 26, 39, 52];
+  await floor('AB', 0, {
+    j: abJ, stairs: 4, lift: 61, entrance: [26, 26, 1],
+    rooms: [
+      ['Cafeteria', 13, 4.5, 0, { roomType: 'cafeteria' }],
+      ['Student Common Room', 26, 4.5, 1, { roomType: 'hall' }],
+      ['Bookstore & Stationery', 39, 4.5, 2, { roomType: 'office' }],
+      ['Medical & First Aid Room', 52, 4.5, 3, { roomType: 'office' }],
+      ['Sports & Recreation Room', 13, 25.5, 0, { roomType: 'hall' }],
+      ['Student Counseling Cell', 39, 25.5, 2, { roomType: 'office' }],
+      ['Restrooms - Acad G', 52, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
+  await floor('AB', 1, {
+    j: abJ, stairs: 4, lift: 61,
+    rooms: [
+      ['Lecture Hall 101', 13, 4.5, 0],
+      ['Lecture Hall 102', 26, 4.5, 1],
+      ['Language & Communication Lab', 39, 4.5, 2, { roomType: 'lab' }],
+      ['Digital Studio 104', 52, 4.5, 3, { roomType: 'lab' }],
+      ['Tutorial Room 105', 13, 25.5, 0],
+      ['Tutorial Room 106', 26, 25.5, 1],
+      ['Reading Lounge 1F', 39, 25.5, 2, { roomType: 'library' }],
+      ['Restrooms - Acad 1', 52, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
+  await floor('AB', 2, {
+    j: abJ, stairs: 4, lift: 61,
+    rooms: [
+      ['Room 201 (BCA)', 13, 4.5, 0],
+      ['Room 202 (BCA)', 26, 4.5, 1],
+      ['Room 203 (MCA)', 39, 4.5, 2],
+      ['Seminar Room 204', 52, 4.5, 3, { roomType: 'hall' }],
+      ['Project Work Studio', 13, 25.5, 0, { roomType: 'lab' }],
+      ['BCA Study Hub', 26, 25.5, 1, { roomType: 'library' }],
+      ['MCA Innovation Lab', 39, 25.5, 2, { roomType: 'lab' }],
+      ['Restrooms - Acad 2', 52, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
+  await floor('AB', 3, {
+    j: abJ, stairs: 4, lift: 61,
+    rooms: [
+      ['Room 301 (BBA)', 13, 4.5, 0],
+      ['Room 302 (BBA)', 26, 4.5, 1],
+      ['Case Study Room 303', 39, 4.5, 2],
+      ['Business Analytics Lab', 52, 4.5, 3, { roomType: 'lab' }],
+      ['Commerce Seminar Room', 13, 25.5, 0, { roomType: 'hall' }],
+      ['Entrepreneurship Cell', 26, 25.5, 1, { roomType: 'office' }],
+      ['Management Reading Room', 39, 25.5, 2, { roomType: 'library' }],
+      ['Restrooms - Acad 3', 52, 25.5, 3, { roomType: 'restroom' }],
+    ],
+  });
 
   // between floors: stairs (not step-free) and lifts (step-free)
   for (const [bKey, top] of [['MB', 2], ['AB', 3]]) {
