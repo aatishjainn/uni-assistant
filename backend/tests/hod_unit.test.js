@@ -173,7 +173,7 @@ test('SECURITY: HOD database queries strictly scope by department_id', async () 
 
     queriesRecorded.length = 0;
     await hod.getDepartmentPendingActivities('hod-cs-user');
-    const pendingExamsQuery = queriesRecorded.find((q) => q.sql.includes('WHERE c.department_id = $1 AND e.classroom_id IS NULL'));
+    const pendingExamsQuery = queriesRecorded.find((q) => q.sql.includes('c.department_id = $1') && q.sql.includes('e.classroom_id IS NULL'));
     assert(pendingExamsQuery, 'Query for pending exams must execute');
     assert.deepStrictEqual(pendingExamsQuery.params, ['dept-security-cs']);
   } finally {
@@ -261,7 +261,7 @@ test('scheduleExamination inserts examination scoped to department subject', asy
         return { rows: [{ id: params[0], subject_code: 'BCA401', subject_name: 'DBMS' }] };
       }
       if (String(sql).includes('INSERT INTO examinations')) {
-        return { rows: [{ id: 'new-exam-id', subject_id: params[0], exam_type: params[1], exam_date: params[2], start_time: params[3], end_time: params[4], classroom_id: params[5] }] };
+        return { rows: [{ id: 'new-exam-id', subject_id: params[0], exam_type: params[1], exam_category: params[2], exam_date: params[3], start_time: params[4], end_time: params[5], classroom_id: params[6] }] };
       }
       return { rows: [] };
     };
@@ -492,3 +492,247 @@ test('uploadWeeklyAttendanceFromFile rejects blank cells and non-P/A codes with 
   }
 });
 
+
+test('sendAttendanceReminder writes to faculty_notifications instead of notices', async () => {
+  const originalQuery = db.query;
+  const queries = [];
+  try {
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      queries.push({ sql: s, params });
+      if (s.includes('FROM departments WHERE hod_user_id')) {
+        return { rows: [{ id: 'dept-cs', department_name: 'Computer Science', hod_user_id: params[0] }] };
+      }
+      if (s.includes('FROM subjects sub') && s.includes('JOIN faculty_subjects fs')) {
+        return {
+          rows: [{ id: 'subj-402', subject_code: 'BCA402', subject_name: 'Python Programming', faculty_id: 'fac-1', faculty_name: 'Prof. Rahul Verma' }],
+        };
+      }
+      if (s.includes('INSERT INTO faculty_notifications')) {
+        return { rows: [{ id: 'notif-1' }] };
+      }
+      return { rows: [] };
+    };
+
+    const res = await hod.sendAttendanceReminder('u-hod-1', 'subj-402', '2026-11-30');
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.notification_id, 'notif-1');
+    assert(queries.some((q) => q.sql.includes('INSERT INTO faculty_notifications')), 'Must insert into faculty_notifications');
+    assert(!queries.some((q) => q.sql.includes('INSERT INTO notices')), 'Must never insert into notices');
+  } finally {
+    db.query = originalQuery;
+  }
+});
+
+test('faculty notification service lists unread count and enforces ownership on mark-read', async () => {
+  const facultyService = require('../src/services/faculty');
+  const originalQuery = db.query;
+  try {
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      if (s.includes('FROM faculty f') && s.includes('WHERE f.user_id = $1')) {
+        return { rows: [{ id: 'fac-1', employee_number: 'EMP001', department_id: 'dept-cs', department_name: 'Computer Science', full_name: 'Prof. Rahul Verma', email: 'teacher@uni.test' }] };
+      }
+      if (s.includes('FROM faculty_notifications fn')) {
+        return {
+          rows: [
+            { id: 'n1', notification_type: 'attendance_reminder', title: 'Reminder 1', is_read: false, is_resolved: false },
+            { id: 'n2', notification_type: 'attendance_reminder', title: 'Reminder 2', is_read: true, is_resolved: true },
+          ],
+        };
+      }
+      if (s.includes('UPDATE faculty_notifications') && s.includes('WHERE id = $1 AND faculty_id = $2')) {
+        if (params[0] === 'other-fac-notif') return { rows: [] };
+        return { rows: [{ id: params[0], is_read: true, read_at: '2026-11-30 14:00' }] };
+      }
+      if (s.includes('UPDATE faculty_notifications') && s.includes('WHERE faculty_id = $1 AND is_read = FALSE')) {
+        return { rowCount: 1 };
+      }
+      return { rows: [] };
+    };
+
+    const list = await facultyService.getFacultyNotifications('u-teacher-1');
+    assert.strictEqual(list.unread_count, 1);
+    assert.strictEqual(list.notifications.length, 2);
+
+    const marked = await facultyService.markFacultyNotificationRead('u-teacher-1', 'n1');
+    assert.strictEqual(marked.ok, true);
+
+    await assert.rejects(
+      () => facultyService.markFacultyNotificationRead('u-teacher-1', 'other-fac-notif'),
+      (err) => err.status === 404
+    );
+
+    const all = await facultyService.markAllFacultyNotificationsRead('u-teacher-1');
+    assert.strictEqual(all.marked_count, 1);
+  } finally {
+    db.query = originalQuery;
+  }
+});
+
+test('getAttendanceHistory scopes to assigned subjects and rejects unassigned subjectId filter', async () => {
+  const facultyService = require('../src/services/faculty');
+  const originalQuery = db.query;
+  try {
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      if (s.includes('FROM faculty f') && s.includes('WHERE f.user_id = $1')) {
+        return { rows: [{ id: 'fac-1', employee_number: 'EMP001', department_id: 'dept-cs', department_name: 'Computer Science', full_name: 'Prof. Rahul Verma', email: 'teacher@uni.test' }] };
+      }
+      if (s.includes('FROM subjects sub') && s.includes('is_assigned')) {
+        if (params[0] === 'unassigned-subj') {
+          return { rows: [{ id: 'unassigned-subj', subject_code: 'BBA401', subject_name: 'Marketing', semester: 4, course_name: 'BBA', is_assigned: false }] };
+        }
+        return { rows: [{ id: params[0], subject_code: 'BCA402', subject_name: 'Python', semester: 4, course_name: 'BCA', is_assigned: true }] };
+      }
+      if (s.includes('WITH logged_weeks AS')) {
+        return {
+          rows: [
+            {
+              subject_id: 'subj-402',
+              subject_code: 'BCA402',
+              subject_name: 'Python Programming',
+              course_name: 'BCA',
+              semester: 4,
+              week_start: '2026-11-16',
+              week_end: '2026-11-22',
+              dates_logged: ['2026-11-18', '2026-11-19'],
+              days_count: 2,
+              records_count: 16,
+              present_count: 14,
+              absent_count: 2,
+              leave_count: 0,
+              attendance_pct: 87.5,
+              submitted_at: null,
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    };
+
+    const res = await facultyService.getAttendanceHistory('u-teacher-1');
+    assert.strictEqual(res.history.length, 1);
+    assert.strictEqual(res.history[0].subject_code, 'BCA402');
+    assert.strictEqual(res.history[0].attendance_pct, 87.5);
+
+    await assert.rejects(
+      () => facultyService.getAttendanceHistory('u-teacher-1', 'unassigned-subj'),
+      (err) => err.status === 403
+    );
+  } finally {
+    db.query = originalQuery;
+  }
+});
+
+test('scheduleExamination treats assignments as room-free and assignExamClassroom rejects rooms for assignments', async () => {
+  const originalQuery = db.query;
+  try {
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      if (s.includes('FROM departments WHERE hod_user_id')) {
+        return { rows: [{ id: 'dept-cs', department_name: 'Computer Science', hod_user_id: params[0] }] };
+      }
+      if (s.includes('FROM subjects s') && s.includes('WHERE s.id = $1 AND c.department_id = $2')) {
+        return { rows: [{ id: params[0], subject_code: 'BCA402', subject_name: 'Python' }] };
+      }
+      if (s.includes('INSERT INTO examinations')) {
+        return {
+          rows: [{
+            id: 'assign-1',
+            subject_id: params[0],
+            exam_type: params[1],
+            exam_category: params[2],
+            exam_date: params[3],
+            start_time: params[4],
+            end_time: params[5],
+            classroom_id: params[6],
+            syllabus: params[7],
+          }],
+        };
+      }
+      if (s.includes('FROM examinations e') && s.includes('WHERE e.id = $1 AND c.department_id = $2')) {
+        return { rows: [{ id: 'assign-1', exam_type: 'Assignment', exam_category: 'assignment', subject_code: 'BCA402', subject_name: 'Python' }] };
+      }
+      return { rows: [] };
+    };
+
+    const created = await hod.scheduleExamination('u-hod', {
+      subject_id: 'subj-402',
+      exam_type: 'Assignment',
+      exam_category: 'assignment',
+      exam_date: '2026-12-10',
+      start_time: '09:00',
+      end_time: '17:00',
+      classroom_id: 'some-room-should-be-cleared',
+    });
+    assert.strictEqual(created.exam_category, 'assignment');
+    assert.strictEqual(created.classroom_id, null);
+
+    await assert.rejects(
+      () => hod.assignExamClassroom('u-hod', 'assign-1', 'room-123'),
+      (err) => err.status === 400 && /assignment/i.test(err.message)
+    );
+  } finally {
+    db.query = originalQuery;
+  }
+});
+
+test('faculty.updateExamSyllabus enforces ownership and records.getExamSyllabus asks student to ask teacher when unset', async () => {
+  const facultyService = require('../src/services/faculty');
+  const recordsService = require('../src/services/records');
+  const originalQuery = db.query;
+  try {
+    db.query = async (sql, params) => {
+      const s = String(sql);
+      if (s.includes('FROM faculty f') && s.includes('WHERE f.user_id = $1')) {
+        return { rows: [{ id: 'fac-1', employee_number: 'EMP001', department_id: 'dept-cs', department_name: 'Computer Science', full_name: 'Prof. Rahul Verma', email: 'teacher@uni.test' }] };
+      }
+      if (s.includes('AS can_edit')) {
+        return { rows: [{ id: params[0], subject_id: 'subj-402', exam_type: 'Assignment', exam_category: 'assignment', subject_code: 'BCA402', subject_name: 'Python', can_edit: params[0] === 'my-exam' }] };
+      }
+      if (s.includes('UPDATE examinations') && s.includes('SET syllabus = $1')) {
+        return { rows: [{ id: params[2], subject_id: 'subj-402', exam_type: 'Assignment', exam_category: 'assignment', syllabus: params[0], syllabus_updated_at: '2026-11-30 14:30' }] };
+      }
+      if (s.includes('FROM students s') && s.includes('LEFT JOIN examinations e')) {
+        return {
+          rows: [
+            {
+              subject_id: 'subj-402',
+              subject_code: 'BCA402',
+              subject_name: 'Python Programming',
+              exam_id: 'my-exam',
+              exam_type: 'Internal Assessment',
+              exam_category: 'exam',
+              exam_date: '2026-12-10',
+              start_time: '10:00',
+              end_time: '12:00',
+              room_number: 'Room 201',
+              building_name: 'Academic Block',
+              syllabus: null,
+              teacher_name: 'Prof. Rahul Verma',
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    };
+
+    await assert.rejects(
+      () => facultyService.updateExamSyllabus('u-teacher-1', 'other-exam', 'Unit 1'),
+      (err) => err.status === 403
+    );
+
+    const updated = await facultyService.updateExamSyllabus('u-teacher-1', 'my-exam', 'Unit 1: Functions & OOP');
+    assert.strictEqual(updated.ok, true);
+    assert.strictEqual(updated.examination.syllabus, 'Unit 1: Functions & OOP');
+
+    const syl = await recordsService.getExamSyllabus('u-student-1', 'What is the syllabus for Python?', '2026-11-30');
+    assert.strictEqual(syl.items.length, 1);
+    assert.strictEqual(syl.items[0].syllabus_set, false);
+    assert.strictEqual(syl.items[0].teacher_name, 'Prof. Rahul Verma');
+    assert.match(syl.items[0].note, /Ask Prof\. Rahul Verma/);
+  } finally {
+    db.query = originalQuery;
+  }
+});

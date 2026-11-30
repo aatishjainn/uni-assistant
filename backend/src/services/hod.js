@@ -160,11 +160,19 @@ async function getDepartmentScheduleAndExams(userId) {
     ),
     db.query(
       `SELECT e.id, sub.subject_code, sub.subject_name, c.course_name, sub.semester, e.exam_type,
+              COALESCE(e.exam_category, 'exam') AS exam_category,
+              e.syllabus,
+              to_char(e.syllabus_updated_at, 'YYYY-MM-DD HH24:MI') AS syllabus_updated_at,
               to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
               to_char(e.start_time, 'HH24:MI') AS start_time,
               to_char(e.end_time, 'HH24:MI') AS end_time,
               cr.room_number, b.building_name,
-              CASE WHEN e.classroom_id IS NULL THEN TRUE ELSE FALSE END AS missing_room,
+              CASE
+                WHEN e.classroom_id IS NULL
+                 AND COALESCE(e.exam_category, 'exam') <> 'assignment'
+                 AND LOWER(e.exam_type) NOT LIKE '%assignment%'
+                THEN TRUE ELSE FALSE
+              END AS missing_room,
               e.grading_faculty_id,
               gfu.full_name AS grading_faculty_name,
               gf.employee_number AS grading_faculty_employee_number,
@@ -194,16 +202,20 @@ async function getDepartmentScheduleAndExams(userId) {
 async function getDepartmentPendingActivities(userId) {
   const dept = await getHodDepartment(userId);
 
-  // 1. Exams without assigned classrooms
+  // 1. Exams without assigned classrooms (assignments do not require rooms)
   const examsWithoutRoomsRes = await db.query(
     `SELECT e.id, sub.subject_code, sub.subject_name, c.course_name, e.exam_type,
+            COALESCE(e.exam_category, 'exam') AS exam_category,
             to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
             to_char(e.start_time, 'HH24:MI') AS start_time,
             to_char(e.end_time, 'HH24:MI') AS end_time
        FROM examinations e
        JOIN subjects sub ON sub.id = e.subject_id
        JOIN courses c ON c.id = sub.course_id
-      WHERE c.department_id = $1 AND e.classroom_id IS NULL
+      WHERE c.department_id = $1
+        AND e.classroom_id IS NULL
+        AND COALESCE(e.exam_category, 'exam') <> 'assignment'
+        AND LOWER(e.exam_type) NOT LIKE '%assignment%'
       ORDER BY e.exam_date ASC`,
     [dept.id]
   );
@@ -263,11 +275,20 @@ async function getDepartmentPendingActivities(userId) {
                 WHERE t.subject_id = sub.id AND t.faculty_id = f.id),
               '{}'
             ) AS timetable_days,
-            EXISTS (
-              SELECT 1 FROM audit_logs al
-               WHERE al.action = 'hod_attendance_reminder'
-                 AND al.entity_id = sub.id
-                 AND al.details->>'week_start' = $2
+            (
+              EXISTS (
+                SELECT 1 FROM faculty_notifications fn
+                 WHERE fn.subject_id = sub.id
+                   AND fn.faculty_id = f.id
+                   AND fn.notification_type = 'attendance_reminder'
+                   AND fn.week_start = $2::date
+              )
+              OR EXISTS (
+                SELECT 1 FROM audit_logs al
+                 WHERE al.action = 'hod_attendance_reminder'
+                   AND al.entity_id = sub.id
+                   AND al.details->>'week_start' = $2::text
+              )
             ) AS reminded
        FROM subjects sub
        JOIN courses c ON c.id = sub.course_id
@@ -634,7 +655,7 @@ async function assignExamClassroom(userId, examId, classroomId) {
 
   // Check if exam belongs to a course in the HOD's department
   const check = await db.query(
-    `SELECT e.id, e.exam_type, s.subject_code, s.subject_name
+    `SELECT e.id, e.exam_type, COALESCE(e.exam_category, 'exam') AS exam_category, s.subject_code, s.subject_name
        FROM examinations e
        JOIN subjects s ON s.id = e.subject_id
        JOIN courses c ON c.id = s.course_id
@@ -645,6 +666,14 @@ async function assignExamClassroom(userId, examId, classroomId) {
   if (!check.rows[0]) {
     const err = new Error('Examination not found in your department');
     err.status = 404;
+    throw err;
+  }
+
+  const isAssignment =
+    check.rows[0].exam_category === 'assignment' || /\bassignment\b/i.test(check.rows[0].exam_type || '');
+  if (isAssignment && classroomId) {
+    const err = new Error('Assignments do not require a classroom assignment');
+    err.status = 400;
     throw err;
   }
 
@@ -662,7 +691,7 @@ async function assignExamClassroom(userId, examId, classroomId) {
     `UPDATE examinations
         SET classroom_id = $1
       WHERE id = $2
-     RETURNING id, exam_type, exam_date, start_time, end_time, classroom_id`,
+     RETURNING id, exam_type, exam_category, exam_date, start_time, end_time, classroom_id`,
     [classroomId || null, examId]
   );
 
@@ -692,8 +721,13 @@ async function scheduleExamination(userId, data) {
     throw err;
   }
 
-  if (data.classroom_id) {
-    const roomCheck = await db.query('SELECT id FROM classrooms WHERE id = $1', [data.classroom_id]);
+  const examCategory =
+    data.exam_category === 'assignment' || /\bassignment\b/i.test(data.exam_type || '') ? 'assignment' : 'exam';
+  const classroomId = examCategory === 'assignment' ? null : (data.classroom_id || null);
+  const syllabusText = typeof data.syllabus === 'string' && data.syllabus.trim() ? data.syllabus.trim() : null;
+
+  if (classroomId) {
+    const roomCheck = await db.query('SELECT id FROM classrooms WHERE id = $1', [classroomId]);
     if (!roomCheck.rows[0]) {
       const err = new Error('Selected classroom does not exist');
       err.status = 400;
@@ -702,25 +736,65 @@ async function scheduleExamination(userId, data) {
   }
 
   const { rows } = await db.query(
-    `INSERT INTO examinations (subject_id, exam_type, exam_date, start_time, end_time, classroom_id)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, subject_id, exam_type, exam_date, start_time, end_time, classroom_id`,
+    `INSERT INTO examinations (
+       subject_id, exam_type, exam_category, exam_date, start_time, end_time, classroom_id,
+       syllabus, syllabus_updated_at, syllabus_updated_by
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8::text IS NULL THEN NULL ELSE now() END, CASE WHEN $8::text IS NULL THEN NULL ELSE $9::uuid END)
+     RETURNING id, subject_id, exam_type, exam_category, exam_date, start_time, end_time, classroom_id, syllabus`,
     [
       data.subject_id,
       data.exam_type,
+      examCategory,
       data.exam_date,
       data.start_time,
       data.end_time,
-      data.classroom_id || null,
+      classroomId,
+      syllabusText,
+      userId,
     ]
   );
 
   await audit(userId, 'hod_schedule_examination', 'examination', rows[0].id, {
     subject_id: data.subject_id,
     exam_type: data.exam_type,
+    exam_category: examCategory,
     department_id: dept.id,
   });
 
+  return rows[0];
+}
+
+async function updateExamSyllabus(userId, examId, syllabus) {
+  const dept = await getHodDepartment(userId);
+  const check = await db.query(
+    `SELECT e.id
+       FROM examinations e
+       JOIN subjects s ON s.id = e.subject_id
+       JOIN courses c ON c.id = s.course_id
+      WHERE e.id = $1 AND c.department_id = $2`,
+    [examId, dept.id]
+  );
+  if (!check.rows[0]) {
+    const err = new Error('Examination not found in your department');
+    err.status = 404;
+    throw err;
+  }
+
+  const clean = typeof syllabus === 'string' && syllabus.trim() ? syllabus.trim() : null;
+  const { rows } = await db.query(
+    `UPDATE examinations
+        SET syllabus = $1,
+            syllabus_updated_at = CASE WHEN $1::text IS NULL THEN NULL ELSE now() END,
+            syllabus_updated_by = CASE WHEN $1::text IS NULL THEN NULL ELSE $2::uuid END
+      WHERE id = $3
+     RETURNING id, exam_type, exam_category, syllabus, to_char(syllabus_updated_at, 'YYYY-MM-DD HH24:MI') AS syllabus_updated_at`,
+    [clean, userId, examId]
+  );
+  await audit(userId, 'hod_update_exam_syllabus', 'examination', examId, {
+    has_syllabus: Boolean(clean),
+    department_id: dept.id,
+  });
   return rows[0];
 }
 
@@ -860,15 +934,19 @@ async function sendAttendanceReminder(userId, subjectId, weekStart) {
 
   const target = rows[0];
   const title = `Weekly Attendance Reminder: ${target.subject_code} (Week of ${weekStart})`;
-  const content = `${target.faculty_name}, please download the blank weekly attendance CSV and upload the filled attendance (P for Present, A for Absent) for ${target.subject_code} - ${target.subject_name} for the week starting ${weekStart}.`;
+  const message = `${target.faculty_name}, please download the blank weekly attendance CSV and upload the filled attendance (P for Present, A for Absent) for ${target.subject_code} - ${target.subject_name} for the week starting ${weekStart}.`;
 
-  await db.query(
-    `INSERT INTO notices (title, content, category, is_published, published_at, created_by, department_id)
-     VALUES ($1, $2, 'Academics', TRUE, now(), $3, $4)`,
-    [title, content, userId, dept.id]
+  const notifRes = await db.query(
+    `INSERT INTO faculty_notifications (
+       faculty_id, department_id, subject_id, notification_type, title, message, week_start, created_by
+     )
+     VALUES ($1, $2, $3, 'attendance_reminder', $4, $5, $6::date, $7)
+     RETURNING id`,
+    [target.faculty_id, dept.id, subjectId, title, message, weekStart, userId]
   );
 
   await audit(userId, 'hod_attendance_reminder', 'subject', subjectId, {
+    notification_id: notifRes.rows[0]?.id || null,
     subject_code: target.subject_code,
     faculty_id: target.faculty_id,
     faculty_name: target.faculty_name,
@@ -878,6 +956,7 @@ async function sendAttendanceReminder(userId, subjectId, weekStart) {
 
   return {
     success: true,
+    notification_id: notifRes.rows[0]?.id || null,
     subject_id: subjectId,
     subject_code: target.subject_code,
     faculty_name: target.faculty_name,
@@ -1291,6 +1370,7 @@ module.exports = {
   getClassrooms,
   assignExamClassroom,
   scheduleExamination,
+  updateExamSyllabus,
   assignExamGradingFaculty,
   assignSubjectFaculty,
   sendAttendanceReminder,

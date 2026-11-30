@@ -51,6 +51,24 @@ router.get('/me/grading-tasks', asyncHandler(async (req, res) => {
   res.json(await faculty.getGradingTasks(req.user.id));
 }));
 
+router.get('/me/exams', asyncHandler(async (req, res) => {
+  res.json(await faculty.getFacultyExams(req.user.id));
+}));
+
+const syllabusSchema = z.object({
+  syllabus: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+    z.string().trim().max(4000).nullable()
+  ),
+}).strict();
+
+router.put('/me/exams/:examId/syllabus', asyncHandler(async (req, res) => {
+  if (!uuid.safeParse(req.params.examId).success) return bad(res, 'Invalid examination id');
+  const parsed = syllabusSchema.safeParse(req.body);
+  if (!parsed.success) return bad(res, parsed.error.issues[0].message);
+  res.json(await faculty.updateExamSyllabus(req.user.id, req.params.examId, parsed.data.syllabus));
+}));
+
 router.get('/me/grading-tasks/:examId/students', asyncHandler(async (req, res) => {
   if (!uuid.safeParse(req.params.examId).success) return bad(res, 'Invalid examination id');
   res.json(await faculty.getExamStudentsForGrading(req.user.id, req.params.examId));
@@ -94,6 +112,14 @@ router.get('/me/attendance-sheets', asyncHandler(async (req, res) => {
   res.json(await faculty.getAttendanceSheets(req.user.id, w.data));
 }));
 
+router.get('/me/attendance-history', asyncHandler(async (req, res) => {
+  const subjectId = req.query.subjectId;
+  if (subjectId !== undefined && subjectId !== '' && !uuid.safeParse(subjectId).success) {
+    return bad(res, 'Invalid subject id');
+  }
+  res.json(await faculty.getAttendanceHistory(req.user.id, subjectId || null));
+}));
+
 router.get('/me/attendance-sheets/:subjectId/template', asyncHandler(async (req, res) => {
   if (!uuid.safeParse(req.params.subjectId).success) return bad(res, 'Invalid subject id');
   const w = weekQuerySchema.safeParse(req.query.week);
@@ -117,6 +143,19 @@ router.post('/me/attendance-sheets/:subjectId/upload', receiveCsvOrExcel, asyncH
   if (!w.success) return bad(res, w.error.issues[0].message);
   if (!req.file) return bad(res, 'Please select a .csv or .xlsx attendance file to upload');
   res.json(await faculty.uploadWeeklyAttendanceFromFile(req.user.id, req.params.subjectId, w.data, req.file));
+}));
+
+router.get('/me/notifications', asyncHandler(async (req, res) => {
+  res.json(await faculty.getFacultyNotifications(req.user.id));
+}));
+
+router.post('/me/notifications/mark-all-read', asyncHandler(async (req, res) => {
+  res.json(await faculty.markAllFacultyNotificationsRead(req.user.id));
+}));
+
+router.patch('/me/notifications/:id/read', asyncHandler(async (req, res) => {
+  if (!uuid.safeParse(req.params.id).success) return bad(res, 'Invalid notification id');
+  res.json(await faculty.markFacultyNotificationRead(req.user.id, req.params.id));
 }));
 
 module.exports = router;

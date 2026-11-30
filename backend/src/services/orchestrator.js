@@ -222,6 +222,14 @@ async function handleMessage({ user, message, history, mode, lastIntent, agent =
     else if (/\b(?:department notice|department notices|department bulletin)\b/i.test(message)) intent = 'hod_department_notices';
     else if (/\b(?:overview|department overview|department summary|my department)\b/i.test(message)) intent = 'hod_department_overview';
   }
+  const EXAM_SYLLABUS_WORDS = /\b(exams?|examinations?|tests?|mid[- ]?sem(?:ester)?|end[- ]?sem(?:ester)?|internals?|unit\s*tests?|assignments?|viva|quiz(?:zes)?|assessments?)\b/i;
+  if (user.role === 'student' && /\bsyllabus\b/i.test(message)) {
+    if (EXAM_SYLLABUS_WORDS.test(message) && ['university_info', 'student_next_exam', 'unclear', 'general_education'].includes(intent)) {
+      intent = 'student_exam_syllabus';
+    } else if (intent === 'student_exam_syllabus' && !EXAM_SYLLABUS_WORDS.test(message)) {
+      intent = 'university_info';
+    }
+  }
   if (user.role === 'applicant' && /\b(?:my application|application status|applications? status|track my application|submitted application)\b/i.test(message)) {
     intent = 'applicant_application_status';
   }

@@ -98,11 +98,15 @@ export const api = {
   scheduleHodTimetable: (subjectId, fields) =>
     request(`/hod/subjects/${subjectId}/timetable`, { method: 'POST', body: fields }),
   scheduleHodExam: (fields) => request('/hod/examinations', { method: 'POST', body: fields }),
+  saveHodExamSyllabus: (id, syllabus) => request(`/hod/examinations/${id}/syllabus`, { method: 'PUT', body: { syllabus } }),
 
   // ---- faculty records & exam grading ----
   teacherNextClass: () => request('/faculty/me/next-class'),
   teacherSubjects: () => request('/faculty/me/subjects'),
   teacherTimetable: () => request('/faculty/me/timetable'),
+  teacherExams: () => request('/faculty/me/exams'),
+  saveTeacherExamSyllabus: (examId, syllabus) =>
+    request(`/faculty/me/exams/${examId}/syllabus`, { method: 'PUT', body: { syllabus } }),
   teacherGradingTasks: () => request('/faculty/me/grading-tasks'),
   teacherExamStudents: (examId) => request(`/faculty/me/grading-tasks/${examId}/students`),
   downloadTeacherBlankCsv: async (examId, fallbackFilename = 'blank_marks.csv') => {
@@ -128,6 +132,8 @@ export const api = {
   uploadTeacherExamMarks: (examId, formData) => request(`/faculty/me/grading-tasks/${examId}/upload-marks`, { method: 'POST', body: formData }),
   teacherAttendanceSheets: (week = '') =>
     request(`/faculty/me/attendance-sheets${week ? `?week=${encodeURIComponent(week)}` : ''}`),
+  teacherAttendanceHistory: (subjectId = '') =>
+    request(`/faculty/me/attendance-history${subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : ''}`),
   downloadTeacherAttendanceBlankCsv: async (subjectId, week, fallbackFilename = 'attendance_blank.csv') => {
     const headers = {};
     const token = getToken();
@@ -155,6 +161,9 @@ export const api = {
       method: 'POST',
       body: formData,
     }),
+  teacherNotifications: () => request('/faculty/me/notifications'),
+  markTeacherNotificationRead: (id) => request(`/faculty/me/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllTeacherNotificationsRead: () => request('/faculty/me/notifications/mark-all-read', { method: 'POST' }),
 
   // ---- admissions (public + applicant) ----
   admissionCourses: () => request('/admissions/courses'),

@@ -50,7 +50,7 @@ class ChatRequest(BaseModel):
 
 class GenerateRequest(BaseModel):
     type: Literal["mcq", "assignment", "lesson_plan", "project_ideas", "interview_questions"]
-    topic: str = Field(min_length=1, max_length=200)
+    topic: str = Field(min_length=1, max_length=1000)
     count: int = Field(default=10, ge=1, le=30)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
 
@@ -247,7 +247,7 @@ def parse_plan(text: str, force_final: bool) -> dict | None:
     thought = thought.strip()[:300] if isinstance(thought, str) else ""
     final = obj.get("final")
     if isinstance(final, str) and final.strip():
-        return {"thought": thought, "calls": [], "final": final.strip()[:6000]}
+        return {"thought": thought, "calls": [], "final": final.strip()[:12000]}
     if force_final:
         return None                       # told to answer, but did not
     calls = []

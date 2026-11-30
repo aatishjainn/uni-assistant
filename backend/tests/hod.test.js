@@ -590,13 +590,51 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
     assert.strictEqual(rahulMissing.faculty_name, 'Prof. Rahul Verma');
     assert(!pending.json.missing_attendance.some((m) => m.subject_code === 'BCA401'), 'BCA401 should already be marked submitted for current week');
 
-    // 2. HOD sends reminder (and clean up notice/audit afterward)
+    // 2. HOD sends reminder -> goes to faculty_notifications (NOT notices)
     const remindRes = await api('hod@uni.test', 'POST', '/api/hod/attendance/remind', {
       subject_id: rahulMissing.subject_id,
       week_start: rahulMissing.week_start,
     });
     assert.strictEqual(remindRes.status, 200);
     assert.strictEqual(remindRes.json.success, true);
+    assert(remindRes.json.notification_id, 'Reminder must create a faculty_notifications row');
+
+    // Must NOT pollute department notices or public notices
+    const hodNoticesAfter = await api('hod@uni.test', 'GET', '/api/hod/notices');
+    assert.strictEqual(hodNoticesAfter.status, 200);
+    assert(
+      !hodNoticesAfter.json.notices.some((n) => String(n.title).startsWith('Weekly Attendance Reminder:')),
+      'Attendance reminders must NOT appear in department notices'
+    );
+
+    // Target teacher sees the unread reminder; another teacher does not
+    const rahulNotifs = await api('teacher@uni.test', 'GET', '/api/faculty/me/notifications');
+    assert.strictEqual(rahulNotifs.status, 200);
+    const createdNotif = rahulNotifs.json.notifications.find((n) => n.id === remindRes.json.notification_id);
+    assert(createdNotif, 'Target teacher must see the HOD reminder in /api/faculty/me/notifications');
+    assert.strictEqual(createdNotif.is_read, false);
+    assert.strictEqual(createdNotif.subject_code, 'BCA402');
+
+    const otherTeacherNotifs = await api('teacher2@uni.test', 'GET', '/api/faculty/me/notifications');
+    assert.strictEqual(otherTeacherNotifs.status, 200);
+    assert(!otherTeacherNotifs.json.notifications.some((n) => n.id === remindRes.json.notification_id));
+
+    // Another teacher cannot mark Rahul's notification as read
+    const stealRead = await api('teacher2@uni.test', 'PATCH', `/api/faculty/me/notifications/${remindRes.json.notification_id}/read`);
+    assert.strictEqual(stealRead.status, 404);
+
+    // Target teacher can mark it as read
+    const markRead = await api('teacher@uni.test', 'PATCH', `/api/faculty/me/notifications/${remindRes.json.notification_id}/read`);
+    assert.strictEqual(markRead.status, 200);
+    assert.strictEqual(markRead.json.notification.is_read, true);
+
+    // Also send a reminder for testWeek and verify uploading testWeek attendance auto-marks it read
+    const testWeekRemind = await api('hod@uni.test', 'POST', '/api/hod/attendance/remind', {
+      subject_id: rahulMissing.subject_id,
+      week_start: testWeek,
+    });
+    assert.strictEqual(testWeekRemind.status, 200);
+    assert(testWeekRemind.json.notification_id);
 
     // 3. Teacher gets fresh weekly sheets for testWeek and nextWeek
     const sheetsRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets?week=${testWeek}`);
@@ -661,10 +699,20 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
 
     const afterNextWeek = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets?week=${nextWeek}`);
     assert.strictEqual(afterNextWeek.json.sheets.find((s) => s.subject_code === 'BCA402').is_submitted, false);
+
+    // Uploading testWeek attendance auto-marks the testWeek reminder notification as read & resolved
+    const notifsAfterUpload = await api('teacher@uni.test', 'GET', '/api/faculty/me/notifications');
+    assert.strictEqual(notifsAfterUpload.status, 200);
+    const testWeekNotif = notifsAfterUpload.json.notifications.find(
+      (n) => n.subject_code === 'BCA402' && n.week_start === testWeek
+    );
+    assert(testWeekNotif, 'testWeek reminder notification should exist');
+    assert.strictEqual(testWeekNotif.is_read, true, 'Submitting attendance should auto-mark reminder as read');
+    assert.strictEqual(testWeekNotif.is_resolved, true, 'Submitting attendance should mark reminder as resolved');
   } finally {
     await db.query("DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN '2026-12-07'::date AND '2026-12-13'::date", [bca402Id]);
     await db.query("DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = '2026-12-07'::date", [bca402Id]);
-    await db.query("DELETE FROM notices WHERE title LIKE 'Weekly Attendance Reminder: BCA402%'");
+    await db.query("DELETE FROM faculty_notifications WHERE subject_id = $1", [bca402Id]);
     await db.query("DELETE FROM audit_logs WHERE action = 'hod_attendance_reminder' AND entity_id = $1", [bca402Id]);
     if (prevSub) {
       await db.query(
@@ -1129,4 +1177,187 @@ test('SECURITY: HOD students & faculty detail endpoints enforce strict departmen
   // Non-HOD blocked -> 403
   assert.strictEqual((await api('teacher@uni.test', 'GET', '/api/hod/students')).status, 403);
   assert.strictEqual((await api('student1@uni.test', 'GET', '/api/hod/students')).status, 403);
+});
+
+test('FACULTY NOTIFICATIONS: HOD reminders stay out of notices, reach only target teacher, and resolve on upload', async () => {
+  const bca402Row = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA402'")).rows[0];
+  const bca402Id = bca402Row.id;
+  const testWeek = '2026-12-21';
+
+  try {
+    const remind = await api('hod@uni.test', 'POST', '/api/hod/attendance/remind', {
+      subject_id: bca402Id,
+      week_start: testWeek,
+    });
+    assert.strictEqual(remind.status, 200);
+    assert.strictEqual(remind.json.success, true);
+    assert(remind.json.notification_id, 'Reminder should return notification_id');
+
+    // Must not appear in department notices
+    const notices = await api('hod@uni.test', 'GET', '/api/hod/notices');
+    assert.strictEqual(notices.status, 200);
+    assert(
+      !notices.json.notices.some((n) => String(n.title).startsWith('Weekly Attendance Reminder:')),
+      'Department notices must never include weekly attendance reminders'
+    );
+
+    // Target teacher receives unread reminder; other teacher does not
+    const rahulNotifs = await api('teacher@uni.test', 'GET', '/api/faculty/me/notifications');
+    assert.strictEqual(rahulNotifs.status, 200);
+    const mine = rahulNotifs.json.notifications.find((n) => n.id === remind.json.notification_id);
+    assert(mine, 'Rahul Verma must see his HOD reminder');
+    assert.strictEqual(mine.is_read, false);
+    assert.strictEqual(mine.week_start, testWeek);
+
+    const otherNotifs = await api('teacher2@uni.test', 'GET', '/api/faculty/me/notifications');
+    assert.strictEqual(otherNotifs.status, 200);
+    assert(!otherNotifs.json.notifications.some((n) => n.id === remind.json.notification_id));
+
+    // Another teacher cannot mark Rahul's notification read
+    assert.strictEqual(
+      (await api('teacher2@uni.test', 'PATCH', `/api/faculty/me/notifications/${remind.json.notification_id}/read`)).status,
+      404
+    );
+
+    // Student cannot access faculty notifications
+    assert.strictEqual((await api('student1@uni.test', 'GET', '/api/faculty/me/notifications')).status, 403);
+
+    // Uploading attendance CSV for testWeek auto-marks the reminder as read & resolved
+    const blankRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${bca402Id}/template?week=${testWeek}`);
+    assert.strictEqual(blankRes.status, 200);
+    const lines = blankRes.json.trim().split(/\r?\n/);
+    const filledCsv = [
+      lines[0],
+      ...lines.slice(1).map((line) => `${line.split(',').slice(0, 2).join(',')},P,P`),
+    ].join('\n');
+    const form = new FormData();
+    form.append('file', new Blob([filledCsv], { type: 'text/csv' }), 'att.csv');
+    const upRes = await fetch(`${BASE}/api/faculty/me/attendance-sheets/${bca402Id}/upload?week=${testWeek}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await login('teacher@uni.test')}` },
+      body: form,
+    });
+    assert.strictEqual(upRes.status, 200);
+
+    const afterUpload = await api('teacher@uni.test', 'GET', '/api/faculty/me/notifications');
+    const resolved = afterUpload.json.notifications.find((n) => n.id === remind.json.notification_id);
+    assert.strictEqual(resolved.is_read, true);
+    assert.strictEqual(resolved.is_resolved, true);
+  } finally {
+    await db.query("DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN '2026-12-21'::date AND '2026-12-27'::date", [bca402Id]);
+    await db.query("DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = '2026-12-21'::date", [bca402Id]);
+    await db.query('DELETE FROM faculty_notifications WHERE subject_id = $1 AND week_start = $2::date', [bca402Id, testWeek]);
+    await db.query("DELETE FROM audit_logs WHERE action = 'hod_attendance_reminder' AND entity_id = $1 AND details->>'week_start' = $2", [bca402Id, testWeek]);
+  }
+});
+
+test('TEACHER ATTENDANCE HISTORY: returns previously logged weeks for assigned subjects only', async () => {
+  const bca401 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA401'")).rows[0];
+  const bba401 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BBA401'")).rows[0];
+
+  const res = await api('teacher@uni.test', 'GET', '/api/faculty/me/attendance-history');
+  assert.strictEqual(res.status, 200);
+  assert(Array.isArray(res.json.history));
+  assert(res.json.history.length > 0, 'Rahul Verma must see seeded previously logged attendance');
+  assert(res.json.history.every((h) => ['BCA401', 'BCA402'].includes(h.subject_code)));
+
+  const filtered = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-history?subjectId=${bca401.id}`);
+  assert.strictEqual(filtered.status, 200);
+  assert(filtered.json.history.every((h) => h.subject_code === 'BCA401'));
+
+  // Cannot query another teacher's subject
+  assert.strictEqual(
+    (await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-history?subjectId=${bba401.id}`)).status,
+    403
+  );
+  // Student blocked
+  assert.strictEqual((await api('student1@uni.test', 'GET', '/api/faculty/me/attendance-history')).status, 403);
+});
+
+test('ASSIGNMENTS & EXAM SYLLABUS: assignments skip room requirement, teachers set syllabus, unset syllabus directs student to teacher', async () => {
+  const bca402 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA402'")).rows[0];
+  let createdExamId = null;
+
+  try {
+    // 1. HOD schedules an assignment without a classroom
+    const createRes = await api('hod@uni.test', 'POST', '/api/hod/examinations', {
+      subject_id: bca402.id,
+      exam_type: 'Assignment',
+      exam_category: 'assignment',
+      exam_date: '2026-12-28',
+      start_time: '09:00',
+      end_time: '17:00',
+    });
+    assert.strictEqual(createRes.status, 201);
+    createdExamId = createRes.json.examination.id;
+    assert.strictEqual(createRes.json.examination.exam_category, 'assignment');
+    assert.strictEqual(createRes.json.examination.classroom_id, null);
+
+    // 2. Assignment must NOT appear in exams_without_rooms pending list, and schedule marks missing_room = false
+    const pendingRes = await api('hod@uni.test', 'GET', '/api/hod/pending');
+    assert.strictEqual(pendingRes.status, 200);
+    assert(!pendingRes.json.exams_without_rooms.some((e) => e.id === createdExamId), 'Assignments must not need rooms');
+
+    const schedRes = await api('hod@uni.test', 'GET', '/api/hod/schedule-exams');
+    const schedItem = schedRes.json.examinations.find((e) => e.id === createdExamId);
+    assert(schedItem);
+    assert.strictEqual(schedItem.exam_category, 'assignment');
+    assert.strictEqual(schedItem.missing_room, false);
+
+    // 3. Assigning a classroom to an assignment is rejected
+    const clRes = await api('hod@uni.test', 'GET', '/api/hod/classrooms');
+    const badRoom = await api('hod@uni.test', 'PATCH', `/api/hod/examinations/${createdExamId}/classroom`, {
+      classroom_id: clRes.json[0].id,
+    });
+    assert.strictEqual(badRoom.status, 400);
+
+    // 4. Overall syllabus question (no exam/test/assignment) must route to university_info (RAG), NOT student_exam_syllabus
+    const overallSyl = await api('student1@uni.test', 'POST', '/api/chat', {
+      message: 'Can you tell me the syllabus of BCA402?',
+    });
+    assert.strictEqual(overallSyl.status, 200);
+    assert(!overallSyl.json.answer.includes('"syllabus_set":false'), 'Overall syllabus must NOT return exam-syllabus denial');
+
+    // 4b. Student asks in chat for syllabus of a specific exam/assignment before teacher sets it -> told to ask Prof. Rahul Verma
+    const chatBefore = await api('student1@uni.test', 'POST', '/api/chat', {
+      message: 'What is the syllabus for my BCA402 assignment?',
+    });
+    assert.strictEqual(chatBefore.status, 200);
+    const payloadBefore = JSON.parse(chatBefore.json.answer.replace('MOCK_ANSWER:', ''));
+    const matchBefore = payloadBefore.items.find((i) => i.subject_code === 'BCA402' && i.exam_type === 'Assignment');
+    assert(matchBefore);
+    assert.strictEqual(matchBefore.syllabus_set, false);
+    assert.strictEqual(matchBefore.teacher_name, 'Prof. Rahul Verma');
+    assert.match(matchBefore.note, /Ask Prof\. Rahul Verma/);
+
+    // 5. Unassigned teacher cannot set syllabus; assigned teacher can
+    const deniedSyl = await api('teacher2@uni.test', 'PUT', `/api/faculty/me/exams/${createdExamId}/syllabus`, {
+      syllabus: 'Should fail',
+    });
+    assert.strictEqual(deniedSyl.status, 403);
+
+    const teacherExams = await api('teacher@uni.test', 'GET', '/api/faculty/me/exams');
+    assert.strictEqual(teacherExams.status, 200);
+    assert(teacherExams.json.exams.some((e) => e.id === createdExamId));
+
+    const setSyl = await api('teacher@uni.test', 'PUT', `/api/faculty/me/exams/${createdExamId}/syllabus`, {
+      syllabus: 'Modules 1-3: Python File I/O, OOP, and Exceptions',
+    });
+    assert.strictEqual(setSyl.status, 200);
+    assert.strictEqual(setSyl.json.examination.syllabus, 'Modules 1-3: Python File I/O, OOP, and Exceptions');
+
+    // 6. Student asks in chat for the assignment syllabus again -> receives the exact syllabus
+    const chatAfter = await api('student1@uni.test', 'POST', '/api/chat', {
+      message: 'What is the syllabus for my BCA402 assignment?',
+    });
+    assert.strictEqual(chatAfter.status, 200);
+    const payloadAfter = JSON.parse(chatAfter.json.answer.replace('MOCK_ANSWER:', ''));
+    const matchAfter = payloadAfter.items.find((i) => i.subject_code === 'BCA402' && i.exam_type === 'Assignment');
+    assert.strictEqual(matchAfter.syllabus_set, true);
+    assert.strictEqual(matchAfter.syllabus, 'Modules 1-3: Python File I/O, OOP, and Exceptions');
+  } finally {
+    if (createdExamId) {
+      await db.query('DELETE FROM examinations WHERE id = $1', [createdExamId]);
+    }
+  }
 });

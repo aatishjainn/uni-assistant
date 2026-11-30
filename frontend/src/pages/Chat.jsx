@@ -159,6 +159,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingGradingCount, setPendingGradingCount] = useState(0);
   const [missingAttendanceCount, setMissingAttendanceCount] = useState(0);
+  const [unreadTeacherNotifCount, setUnreadTeacherNotifCount] = useState(0);
   const [hodPendingCount, setHodPendingCount] = useState(0);
   const [pendingApplicationsCount, setPendingApplicationsCount] = useState(0);
   const [myApplicationsCount, setMyApplicationsCount] = useState(0);
@@ -181,9 +182,11 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
       Promise.all([
         api.teacherGradingTasks().catch(() => ({ pending_count: 0 })),
         api.teacherAttendanceSheets().catch(() => ({ missing_count: 0 })),
-      ]).then(([g, a]) => {
+        api.teacherNotifications().catch(() => ({ unread_count: 0 })),
+      ]).then(([g, a, n]) => {
         setPendingGradingCount(g.pending_count || 0);
         setMissingAttendanceCount(a.missing_count || 0);
+        setUnreadTeacherNotifCount(n.unread_count || 0);
       });
     } else if (user.role === 'hod') {
       api
@@ -348,7 +351,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           sub: 'Grading tasks, attendance & schedule',
           onClick: () => onTeacher('Grading'),
           icon: GraduationCap,
-          badge: pendingGradingCount + missingAttendanceCount,
+          badge: pendingGradingCount + Math.max(missingAttendanceCount, unreadTeacherNotifCount),
           headerClass: 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800',
           sideClass: 'bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/20 text-white',
           sideIconClass: 'text-emerald-400',

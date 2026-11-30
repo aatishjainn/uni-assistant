@@ -14,12 +14,15 @@ import {
   Download,
   FileText,
   Users,
+  Bell,
   X,
 } from '../components/Icons.jsx';
 
 const TABS = [
   { id: 'Grading', label: 'Exam Grading Tasks', icon: CheckCircle2 },
+  { id: 'Exams', label: 'Exams & Syllabus', icon: BookOpen },
   { id: 'Attendance', label: 'Weekly Attendance', icon: Users },
+  { id: 'Notifications', label: 'Reminders & Alerts', icon: Bell },
   { id: 'Subjects', label: 'My Subjects & Timetable', icon: Calendar },
 ];
 
@@ -35,6 +38,57 @@ const btnPrimary =
 const btnSecondary =
   'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 
+function AttendanceRegisterTable({ loading, records }) {
+  if (loading || !records) {
+    return <div className="p-4 text-center text-xs text-slate-400">Loading weekly register...</div>;
+  }
+  return (
+    <table className="w-full text-left text-xs">
+      <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
+        <tr>
+          <th className="p-2.5">Roll No</th>
+          <th className="p-2.5">Student Name</th>
+          {records.scheduled_dates.map((d) => (
+            <th key={d.date} className="p-2.5 text-center">
+              {d.short_day} ({d.date})
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {records.students.map((st) => (
+          <tr key={st.student_id} className="hover:bg-slate-50/50">
+            <td className="p-2.5 font-mono font-semibold text-slate-700">{st.student_number}</td>
+            <td className="p-2.5 font-medium text-slate-900">{st.full_name}</td>
+            {records.scheduled_dates.map((d) => {
+              const stVal = st.statuses[d.date];
+              return (
+                <td key={d.date} className="p-2.5 text-center">
+                  {stVal === 'present' ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                      P
+                    </span>
+                  ) : stVal === 'absent' ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                      A
+                    </span>
+                  ) : stVal === 'leave' ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                      L
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 italic">Pending</span>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export default function Teacher({ onBack, initialTab = 'Grading' }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [tasksData, setTasksData] = useState(null);
@@ -48,6 +102,14 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
   const [selectedWeek, setSelectedWeek] = useState('');
   const selectedWeekRef = useRef('');
   const [attendanceData, setAttendanceData] = useState(null);
+  const [attendanceHistory, setAttendanceHistory] = useState([]);
+  const [historySubjectFilter, setHistorySubjectFilter] = useState('all');
+  const [expandedHistoryKey, setExpandedHistoryKey] = useState(null);
+  const [historyRecords, setHistoryRecords] = useState(null);
+  const [loadingHistoryRecords, setLoadingHistoryRecords] = useState(false);
+  const [notificationsData, setNotificationsData] = useState({ notifications: [], unread_count: 0 });
+  const [markingNotifId, setMarkingNotifId] = useState(null);
+  const [markingAllNotifs, setMarkingAllNotifs] = useState(false);
   const [downloadingAttId, setDownloadingAttId] = useState(null);
   const [uploadingAttId, setUploadingAttId] = useState(null);
   const [attUploadIssue, setAttUploadIssue] = useState(null);
@@ -67,6 +129,12 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
   const [uploadIssue, setUploadIssue] = useState(null);
   const fileInputRef = useRef(null);
 
+  // Exam & Assignment syllabus state
+  const [teacherExams, setTeacherExams] = useState([]);
+  const [editingSyllabusId, setEditingSyllabusId] = useState(null);
+  const [syllabusDraft, setSyllabusDraft] = useState('');
+  const [savingSyllabusId, setSavingSyllabusId] = useState(null);
+
   const loadAttendance = useCallback(async (weekOverride = selectedWeekRef.current) => {
     const att = await api.teacherAttendanceSheets(weekOverride || '');
     setAttendanceData(att);
@@ -81,15 +149,21 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
     setLoading(true);
     setError('');
     try {
-      const [tasks, subRes, ttRes, attRes] = await Promise.all([
+      const [tasks, subRes, ttRes, attRes, histRes, notifRes, examsRes] = await Promise.all([
         api.teacherGradingTasks(),
         api.teacherSubjects().catch(() => ({ subjects: [] })),
         api.teacherTimetable().catch(() => ({ timetable: [] })),
         api.teacherAttendanceSheets(weekOverride || '').catch(() => null),
+        api.teacherAttendanceHistory().catch(() => ({ history: [] })),
+        api.teacherNotifications().catch(() => ({ notifications: [], unread_count: 0 })),
+        api.teacherExams().catch(() => ({ exams: [] })),
       ]);
       setTasksData(tasks);
       setSubjects(subRes.subjects || []);
       setTimetable(ttRes.timetable || []);
+      setAttendanceHistory(histRes?.history || []);
+      setNotificationsData(notifRes || { notifications: [], unread_count: 0 });
+      setTeacherExams(examsRes?.exams || []);
       if (attRes) {
         setAttendanceData(attRes);
         if (attRes.week_start) {
@@ -281,6 +355,8 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
         `Uploaded "${file.name}" for ${sheet.subject_code} (Week of ${res.week_start}): saved ${res.records_count} attendance entries (${res.present_count} Present, ${res.absent_count} Absent).`
       );
       const refreshedAtt = await loadAttendance(week);
+      api.teacherNotifications().then(setNotificationsData).catch(() => {});
+      api.teacherAttendanceHistory().then((r) => setAttendanceHistory(r?.history || [])).catch(() => {});
       const effectiveWeek = refreshedAtt?.week_start || week;
       setExpandedAttSubjectId(sheet.subject_id);
       setLoadingAttRecords(true);
@@ -334,9 +410,88 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
     }
   };
 
+  const handleToggleHistoryRegister = async (entry) => {
+    const key = `${entry.subject_id}|${entry.week_start}`;
+    if (expandedHistoryKey === key) {
+      setExpandedHistoryKey(null);
+      setHistoryRecords(null);
+      return;
+    }
+    setExpandedHistoryKey(key);
+    setHistoryRecords(null);
+    setLoadingHistoryRecords(true);
+    setError('');
+    try {
+      const rec = await api.teacherAttendanceRecords(entry.subject_id, entry.week_start);
+      setHistoryRecords(rec);
+    } catch (err) {
+      setError(err.message || 'Failed to load logged attendance register');
+    } finally {
+      setLoadingHistoryRecords(false);
+    }
+  };
+
+  const handleMarkNotificationRead = async (id) => {
+    setMarkingNotifId(id);
+    setError('');
+    try {
+      await api.markTeacherNotificationRead(id);
+      const refreshed = await api.teacherNotifications();
+      setNotificationsData(refreshed);
+    } catch (err) {
+      setError(err.message || 'Failed to mark reminder as read');
+    } finally {
+      setMarkingNotifId(null);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    setMarkingAllNotifs(true);
+    setError('');
+    try {
+      await api.markAllTeacherNotificationsRead();
+      const refreshed = await api.teacherNotifications();
+      setNotificationsData(refreshed);
+    } catch (err) {
+      setError(err.message || 'Failed to mark reminders as read');
+    } finally {
+      setMarkingAllNotifs(false);
+    }
+  };
+
+  const handleOpenReminderWeek = async (notif) => {
+    setActiveTab('Attendance');
+    setGradingExam(null);
+    if (notif?.week_start && notif.week_start !== (attendanceData?.week_start || selectedWeek)) {
+      await handleSelectWeek(notif.week_start);
+    }
+  };
+
+  const handleSaveSyllabus = async (examId) => {
+    setSavingSyllabusId(examId);
+    setError('');
+    setSuccess('');
+    try {
+      await api.saveTeacherExamSyllabus(examId, syllabusDraft.trim() || null);
+      setSuccess('Exam syllabus saved. Students can now ask the assistant for this syllabus.');
+      setEditingSyllabusId(null);
+      setSyllabusDraft('');
+      const examsRes = await api.teacherExams().catch(() => ({ exams: [] }));
+      setTeacherExams(examsRes?.exams || []);
+    } catch (err) {
+      setError(err.message || 'Failed to save exam syllabus');
+    } finally {
+      setSavingSyllabusId(null);
+    }
+  };
+
   const pendingExams = (tasksData?.exams || []).filter((e) => !e.is_completed);
   const completedExams = (tasksData?.exams || []).filter((e) => e.is_completed);
   const missingAttendanceCount = attendanceData?.missing_count || 0;
+  const unreadNotifCount = notificationsData?.unread_count || 0;
+  const unreadAttendanceReminders = (notificationsData?.notifications || []).filter(
+    (n) => !n.is_read && n.notification_type === 'attendance_reminder'
+  );
   const faculty = tasksData?.faculty;
 
   const enteredScores = students
@@ -370,6 +525,18 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
         </div>
 
         <div className="flex items-center gap-2">
+          {unreadNotifCount > 0 && (
+            <button
+              onClick={() => {
+                setActiveTab('Notifications');
+                setGradingExam(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 transition-all cursor-pointer"
+            >
+              <Bell className="w-3 h-3 text-purple-600" />
+              <span>{unreadNotifCount} HOD Reminder{unreadNotifCount === 1 ? '' : 's'}</span>
+            </button>
+          )}
           {missingAttendanceCount > 0 && (
             <button
               onClick={() => {
@@ -440,6 +607,11 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
                 {t.id === 'Attendance' && missingAttendanceCount > 0 && (
                   <span className="w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
                     {missingAttendanceCount}
+                  </span>
+                )}
+                {t.id === 'Notifications' && unreadNotifCount > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadNotifCount}
                   </span>
                 )}
               </button>
@@ -960,6 +1132,60 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
                 </div>
               )}
 
+              {unreadAttendanceReminders.length > 0 && (
+                <div className="rounded-2xl border border-purple-200 bg-purple-50/70 p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-purple-950">
+                      <Bell className="w-4 h-4 text-purple-600" />
+                      <span>HOD Attendance Reminders ({unreadAttendanceReminders.length})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleMarkAllNotificationsRead}
+                      disabled={markingAllNotifs}
+                      className="text-[11px] font-semibold text-purple-700 hover:text-purple-900 cursor-pointer disabled:opacity-50"
+                    >
+                      {markingAllNotifs ? 'Marking...' : 'Dismiss all'}
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {unreadAttendanceReminders.map((n) => (
+                      <div
+                        key={n.id}
+                        className="rounded-xl bg-white border border-purple-200/80 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-slate-900">{n.title}</div>
+                          <p className="text-[11px] text-slate-600">{n.message}</p>
+                          <div className="text-[10px] text-slate-400">
+                            {n.sender_name ? `From ${n.sender_name} · ` : ''}Sent {n.created_at}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {n.week_start && n.week_start !== (attendanceData?.week_start || selectedWeek) && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenReminderWeek(n)}
+                              className={btnSecondary}
+                            >
+                              Go to Week
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleMarkNotificationRead(n.id)}
+                            disabled={markingNotifId === n.id}
+                            className="inline-flex items-center gap-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                          >
+                            {markingNotifId === n.id ? 'Marking...' : 'Mark Read'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {!attendanceData?.sheets?.length ? (
                 <div className="p-8 rounded-2xl bg-white border border-slate-200/80 text-center text-xs text-slate-500">
                   No subjects assigned to your faculty profile yet.
@@ -1120,53 +1346,356 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
                         {/* Expanded Student x Date Grid */}
                         {isExpanded && (
                           <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                            {loadingAttRecords || !attRecords ? (
-                              <div className="p-4 text-center text-xs text-slate-400">Loading weekly register...</div>
-                            ) : (
-                              <table className="w-full text-left text-xs">
-                                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
-                                  <tr>
-                                    <th className="p-2.5">Roll No</th>
-                                    <th className="p-2.5">Student Name</th>
-                                    {attRecords.scheduled_dates.map((d) => (
-                                      <th key={d.date} className="p-2.5 text-center">
-                                        {d.short_day} ({d.date})
-                                      </th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                  {attRecords.students.map((st) => (
-                                    <tr key={st.student_id} className="hover:bg-slate-50/50">
-                                      <td className="p-2.5 font-mono font-semibold text-slate-700">{st.student_number}</td>
-                                      <td className="p-2.5 font-medium text-slate-900">{st.full_name}</td>
-                                      {attRecords.scheduled_dates.map((d) => {
-                                        const stVal = st.statuses[d.date];
-                                        return (
-                                          <td key={d.date} className="p-2.5 text-center">
-                                            {stVal === 'present' ? (
-                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                                                P
-                                              </span>
-                                            ) : stVal === 'absent' ? (
-                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
-                                                A
-                                              </span>
-                                            ) : stVal === 'leave' ? (
-                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                                                L
-                                              </span>
-                                            ) : (
-                                              <span className="text-[10px] text-slate-400 italic">Pending</span>
-                                            )}
-                                          </td>
-                                        );
-                                      })}
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
+                            <AttendanceRegisterTable loading={loadingAttRecords} records={attRecords} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Previously Logged Attendance History */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <Clock className="w-4 h-4 text-emerald-600" />
+                      <span>Previously Logged Attendance ({attendanceHistory.length})</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Every week with saved attendance across your subjects. Click <strong>View Register</strong> to inspect student P/A statuses.
+                    </p>
+                  </div>
+
+                  {subjects.length > 0 && (
+                    <select
+                      aria-label="Filter logged attendance by subject"
+                      value={historySubjectFilter}
+                      onChange={(e) => setHistorySubjectFilter(e.target.value)}
+                      className="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="all">All Assigned Subjects</option>
+                      {subjects.map((s) => (
+                        <option key={s.subject_code} value={s.subject_code}>
+                          {s.subject_code} &middot; {s.subject_name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                {(() => {
+                  const filteredHistory =
+                    historySubjectFilter === 'all'
+                      ? attendanceHistory
+                      : attendanceHistory.filter((h) => h.subject_code === historySubjectFilter);
+                  if (filteredHistory.length === 0) {
+                    return (
+                      <div className="p-6 rounded-xl bg-slate-50 border border-slate-200/60 text-center text-xs text-slate-500">
+                        No previously logged attendance found for the selected filter.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-3">
+                      {filteredHistory.map((entry) => {
+                        const key = `${entry.subject_id}|${entry.week_start}`;
+                        const isHistoryExpanded = expandedHistoryKey === key;
+                        return (
+                          <div
+                            key={key}
+                            className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 space-y-3"
+                          >
+                            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-bold text-xs text-slate-900">
+                                    {entry.subject_code} &middot; {entry.subject_name}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                    {entry.attendance_pct ?? 0}% Present
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-600">
+                                    Week: {entry.week_start} to {entry.week_end}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                                  <span>
+                                    {entry.course_name} (Sem {entry.semester})
+                                  </span>
+                                  <span>
+                                    Dates logged:{' '}
+                                    <strong className="text-slate-700">
+                                      {(entry.dates_logged || []).join(', ')}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    <strong className="text-emerald-700">{entry.present_count} P</strong> &middot;{' '}
+                                    <strong className="text-rose-700">{entry.absent_count} A</strong>
+                                    {entry.leave_count > 0 ? (
+                                      <>
+                                        {' '}
+                                        &middot; <strong className="text-amber-700">{entry.leave_count} L</strong>
+                                      </>
+                                    ) : null}{' '}
+                                    ({entry.records_count} entries)
+                                  </span>
+                                  {entry.submitted_at && <span>Submitted {entry.submitted_at}</span>}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleHistoryRegister(entry)}
+                                  className={btnPrimary}
+                                >
+                                  <span>{isHistoryExpanded ? 'Hide Register' : 'View Register'}</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {isHistoryExpanded && (
+                              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                <AttendanceRegisterTable loading={loadingHistoryRecords} records={historyRecords} />
+                              </div>
                             )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: REMINDERS & ALERTS */}
+          {activeTab === 'Notifications' && (
+            <div className="space-y-6 animate-fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h1 className="text-lg font-bold text-slate-900">HOD Reminders &amp; Alerts</h1>
+                  <p className="text-xs text-slate-500">
+                    Direct reminders from your Head of Department for weekly attendance and academic tasks.
+                  </p>
+                </div>
+                {unreadNotifCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllNotificationsRead}
+                    disabled={markingAllNotifs}
+                    className={btnSecondary}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{markingAllNotifs ? 'Marking...' : `Mark All Read (${unreadNotifCount})`}</span>
+                  </button>
+                )}
+              </div>
+
+              {(notificationsData?.notifications || []).length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white border border-slate-200/80 text-center space-y-2">
+                  <Bell className="w-10 h-10 text-slate-300 mx-auto" />
+                  <div className="font-bold text-sm text-slate-900">No reminders or alerts</div>
+                  <p className="text-xs text-slate-500">
+                    Reminders sent by your HOD will appear right here instead of on the public noticeboard.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {notificationsData.notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`rounded-2xl border p-4 shadow-2xs space-y-2 ${
+                        !n.is_read
+                          ? 'border-purple-200 bg-purple-50/40'
+                          : 'border-slate-200/80 bg-white'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm text-slate-900">{n.title}</span>
+                            {!n.is_read ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                                Unread
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                                Read
+                              </span>
+                            )}
+                            {n.is_resolved && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                Attendance Submitted
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600">{n.message}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60 text-[11px] text-slate-400">
+                        <span>
+                          {n.sender_name ? `From ${n.sender_name} · ` : ''}
+                          {n.subject_code ? `${n.subject_code} · ` : ''}
+                          Sent {n.created_at}
+                          {n.read_at ? ` · Read ${n.read_at}` : ''}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {n.notification_type === 'attendance_reminder' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenReminderWeek(n)}
+                              className={btnPrimary}
+                            >
+                              <span>Open Attendance Sheet</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {!n.is_read && (
+                            <button
+                              type="button"
+                              onClick={() => handleMarkNotificationRead(n.id)}
+                              disabled={markingNotifId === n.id}
+                              className={btnSecondary}
+                            >
+                              {markingNotifId === n.id ? 'Marking...' : 'Mark as Read'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: EXAMS & SYLLABUS */}
+          {activeTab === 'Exams' && (
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <h1 className="text-lg font-bold text-slate-900">Scheduled Exams, Assignments &amp; Syllabus</h1>
+                <p className="text-xs text-slate-500">
+                  Set or update the syllabus for upcoming exams and assignments in your subjects. If left blank, students asking in chat will be asked to check with you.
+                </p>
+              </div>
+
+              {teacherExams.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white border border-slate-200/80 text-center space-y-2">
+                  <BookOpen className="w-10 h-10 text-slate-300 mx-auto" />
+                  <div className="font-bold text-sm text-slate-900">No exams or assignments scheduled</div>
+                  <p className="text-xs text-slate-500">
+                    Scheduled tests, exams, and assignments for your assigned subjects will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {teacherExams.map((ex) => {
+                    const isEditing = editingSyllabusId === ex.id;
+                    const isAssignment = ex.exam_category === 'assignment';
+                    return (
+                      <div
+                        key={ex.id}
+                        className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm text-slate-900">
+                                {ex.exam_type} &middot; {ex.subject_code}
+                              </span>
+                              {isAssignment ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                  Assignment (No Room Needed)
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  Exam
+                                </span>
+                              )}
+                              {ex.syllabus ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                                  Syllabus Set
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                  Syllabus Not Set
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-600">
+                              {ex.subject_name} ({ex.course_name}, Sem {ex.semester})
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              Date: <strong className="text-slate-700">{ex.exam_date}</strong> &middot; {ex.start_time} - {ex.end_time}
+                              {!isAssignment && ex.room_number ? (
+                                <>
+                                  {' '}
+                                  &middot; Venue: <strong className="text-slate-700">{ex.room_number}</strong> ({ex.building_name})
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {!isEditing && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSyllabusId(ex.id);
+                                setSyllabusDraft(ex.syllabus || '');
+                              }}
+                              className={ex.syllabus ? btnSecondary : btnPrimary}
+                            >
+                              <span>{ex.syllabus ? 'Edit Syllabus' : '+ Add Syllabus'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isEditing ? (
+                          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Exam / Assignment Syllabus
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={syllabusDraft}
+                              onChange={(ev) => setSyllabusDraft(ev.target.value)}
+                              placeholder="Enter covered chapters, units, or assignment topics..."
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingSyllabusId(null)}
+                                className={btnSecondary}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingSyllabusId === ex.id}
+                                onClick={() => handleSaveSyllabus(ex.id)}
+                                className={btnPrimary}
+                              >
+                                {savingSyllabusId === ex.id ? 'Saving...' : 'Save Syllabus'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : ex.syllabus ? (
+                          <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-xs text-slate-700 whitespace-pre-wrap">
+                            {ex.syllabus}
+                            {ex.syllabus_updated_at && (
+                              <div className="text-[10px] text-slate-400 mt-1.5">
+                                Updated {ex.syllabus_updated_at}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-amber-800 bg-amber-50/70 border border-amber-200/70 rounded-xl px-3 py-2">
+                            No syllabus added yet. If a student asks for the syllabus in chat, the assistant will ask them to contact you.
                           </div>
                         )}
                       </div>
@@ -1177,7 +1706,7 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
             </div>
           )}
 
-          {/* TAB 3: SUBJECTS & TIMETABLE */}
+          {/* TAB 4: SUBJECTS & TIMETABLE */}
           {activeTab === 'Subjects' && (
             <div className="space-y-6 animate-fade-in">
               <div>

@@ -37,18 +37,147 @@ async function getStudentTimetable(userId) {
 
 async function getUpcomingExams(userId, fromDate) {
   const { rows } = await db.query(
-    `SELECT sub.subject_name, e.exam_type, to_char(e.exam_date,'YYYY-MM-DD') AS exam_date,
+    `SELECT sub.subject_code, sub.subject_name, e.exam_type,
+            COALESCE(e.exam_category, 'exam') AS exam_category,
+            to_char(e.exam_date,'YYYY-MM-DD') AS exam_date,
             to_char(e.start_time,'HH24:MI') AS start_time, to_char(e.end_time,'HH24:MI') AS end_time,
-            c.room_number, b.building_name
+            c.room_number, b.building_name,
+            e.syllabus,
+            (e.syllabus IS NOT NULL AND btrim(e.syllabus) <> '') AS syllabus_set,
+            COALESCE(
+              (SELECT u.full_name
+                 FROM faculty_subjects fs
+                 JOIN faculty f ON f.id = fs.faculty_id
+                 JOIN users u ON u.id = f.user_id
+                WHERE fs.subject_id = sub.id
+                ORDER BY fs.academic_year DESC
+                LIMIT 1),
+              gfu.full_name
+            ) AS teacher_name
        FROM students s
        JOIN student_enrollments en ON en.student_id = s.id
        JOIN examinations e ON e.subject_id = en.subject_id
        JOIN subjects sub ON sub.id = e.subject_id
        LEFT JOIN classrooms c ON c.id = e.classroom_id
        LEFT JOIN buildings b ON b.id = c.building_id
+       LEFT JOIN faculty gf ON gf.id = e.grading_faculty_id
+       LEFT JOIN users gfu ON gfu.id = gf.user_id
       WHERE s.user_id = $1 AND e.exam_date >= $2::date
-      ORDER BY e.exam_date, e.start_time LIMIT 5`, [userId, fromDate]);
+      ORDER BY e.exam_date, e.start_time LIMIT 15`, [userId, fromDate]);
   return rows;
+}
+
+const SYLLABUS_STOP = new Set([
+  'what', 'is', 'are', 'the', 'a', 'an', 'for', 'of', 'in', 'on', 'my', 'me', 'our',
+  'syllabus', 'exam', 'exams', 'examination', 'test', 'assignment', 'assignments',
+  'subject', 'course', 'topics', 'portion', 'portions', 'tell', 'show', 'give', 'please', 'upcoming', 'next',
+]);
+
+async function getExamSyllabus(userId, subjectQuery = null, fromDate = null) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT ON (sub.id, e.id)
+            sub.id AS subject_id,
+            sub.subject_code,
+            sub.subject_name,
+            e.id AS exam_id,
+            e.exam_type,
+            COALESCE(e.exam_category, 'exam') AS exam_category,
+            to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
+            to_char(e.start_time, 'HH24:MI') AS start_time,
+            to_char(e.end_time, 'HH24:MI') AS end_time,
+            c.room_number,
+            b.building_name,
+            e.syllabus,
+            COALESCE(
+              (SELECT u.full_name
+                 FROM faculty_subjects fs
+                 JOIN faculty f ON f.id = fs.faculty_id
+                 JOIN users u ON u.id = f.user_id
+                WHERE fs.subject_id = sub.id
+                ORDER BY fs.academic_year DESC
+                LIMIT 1),
+              gfu.full_name
+            ) AS teacher_name
+       FROM students s
+       JOIN student_enrollments en ON en.student_id = s.id
+       JOIN subjects sub ON sub.id = en.subject_id
+       LEFT JOIN examinations e ON e.subject_id = sub.id
+       LEFT JOIN classrooms c ON c.id = e.classroom_id
+       LEFT JOIN buildings b ON b.id = c.building_id
+       LEFT JOIN faculty gf ON gf.id = e.grading_faculty_id
+       LEFT JOIN users gfu ON gfu.id = gf.user_id
+      WHERE s.user_id = $1
+      ORDER BY sub.id, e.id, e.exam_date ASC NULLS LAST`,
+    [userId]
+  );
+
+  const tokens = String(subjectQuery || '')
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)
+    ?.filter((t) => !SYLLABUS_STOP.has(t)) || [];
+
+  let matched = rows;
+  if (tokens.length > 0) {
+    const scored = rows
+      .map((r) => {
+        const hay = `${r.subject_code} ${r.subject_name} ${r.exam_type || ''}`.toLowerCase();
+        const hayWords = hay.match(/[a-z0-9]+/g) || [];
+        let hits = 0;
+        for (const t of tokens) {
+          if (hay.includes(t) || (t.length >= 3 && hayWords.some((w) => w.startsWith(t)))) hits++;
+        }
+        return { row: r, hits };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => b.hits - a.hits);
+
+    if (scored.length > 0) {
+      const topHits = scored[0].hits;
+      matched = scored.filter((x) => x.hits === topHits).map((x) => x.row);
+    }
+  }
+
+  // Sort upcoming exams first, then scheduled/unscheduled
+  const today = fromDate || '0000-00-00';
+  matched.sort((a, b) => {
+    const aUp = a.exam_date && a.exam_date >= today ? 0 : a.exam_date ? 1 : 2;
+    const bUp = b.exam_date && b.exam_date >= today ? 0 : b.exam_date ? 1 : 2;
+    if (aUp !== bUp) return aUp - bUp;
+    return String(a.exam_date || '9999-99-99').localeCompare(String(b.exam_date || '9999-99-99')) || a.subject_code.localeCompare(b.subject_code);
+  });
+
+  const items = matched.map((r) => {
+    const hasExam = Boolean(r.exam_id);
+    const syllabusSet = Boolean(r.syllabus && String(r.syllabus).trim());
+    const teacher = r.teacher_name || 'the teacher for this subject';
+    return {
+      subject_code: r.subject_code,
+      subject_name: r.subject_name,
+      teacher_name: r.teacher_name || null,
+      exam_scheduled: hasExam,
+      exam_type: r.exam_type || null,
+      exam_category: r.exam_category || null,
+      exam_date: r.exam_date || null,
+      start_time: r.start_time || null,
+      end_time: r.end_time || null,
+      room_number: r.room_number || null,
+      building_name: r.building_name || null,
+      syllabus_set: syllabusSet,
+      syllabus: syllabusSet ? r.syllabus.trim() : null,
+      ...(syllabusSet
+        ? {}
+        : {
+            note: hasExam
+              ? `Syllabus has not been set by the teacher yet. Ask ${teacher} (${r.subject_name}).`
+              : `No exam syllabus is set yet. Ask ${teacher} (${r.subject_name}).`,
+          }),
+    };
+  });
+
+  return {
+    matched_subject_filter: tokens.length ? tokens.join(' ') : null,
+    items,
+  };
 }
 
 async function getMarks(userId) {
@@ -100,7 +229,7 @@ async function getFacultySubjects(userId) {
   return rows;
 }
 
-module.exports = { getAttendance, getStudentTimetable, getUpcomingExams, getMarks, getSemesterSubjects,
+module.exports = { getAttendance, getStudentTimetable, getUpcomingExams, getExamSyllabus, getMarks, getSemesterSubjects,
   getFacultyTimetable, getFacultySubjects };
 
 // ---------- public, approved university records ----------

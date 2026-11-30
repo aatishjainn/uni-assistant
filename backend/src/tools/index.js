@@ -58,8 +58,14 @@ const registry = {
   },
   student_next_exam: {
     kind: 'personal', personal: true, roles: ['student'],
-    description: "The signed-in student's upcoming examinations (dates, times, rooms).",
+    description: "The signed-in student's upcoming examinations and assignments (dates, times, rooms, teacher, and syllabus if set).",
     run: async ({ user, now }) => ({ today: now.date, upcoming_exams: await records.getUpcomingExams(user.id, now.date) }),
+  },
+  student_exam_syllabus: {
+    kind: 'personal', personal: true, roles: ['student'],
+    description: "Get the syllabus for a SPECIFIC scheduled exam, test, or assignment of the signed-in student (ONLY use when the user mentions an exam, test, unit test, mid-sem, end-sem, internal, or assignment—NOT for the overall course/subject syllabus, which is in search_documents). If the teacher has not set that exam's syllabus yet, returns the teacher's name so you can tell the student to ask that teacher.",
+    run: async ({ user, now }, { subject, message }) =>
+      records.getExamSyllabus(user.id, subject || message || null, now.date),
   },
   student_marks: {
     kind: 'personal', personal: true, roles: ['student'],
@@ -306,7 +312,7 @@ const registry = {
 // Intents that are not database tools
 const META = {
   general_education: "General education or study question that needs no university records (concepts, MCQs, project ideas, explanations). NOT for questions about this university's own admissions, fees, rooms, rules or schedules.",
-  university_info: 'Questions answered from approved university documents: syllabus, examination procedures, hostel, library, transport, placements, policies, grievances, certificates, events, academic calendar.',
+  university_info: 'Questions answered from approved university documents: overall course/subject syllabus, examination procedures, hostel, library, transport, placements, policies, grievances, certificates, events, academic calendar. (For a specific scheduled exam, test, or assignment syllabus, use student_exam_syllabus.)',
   agent_task: "A request that needs several pieces of information or steps combined: a comparison, a plan, or an analysis across the user's records and university information (for example 'what is my attendance and where is my next class', 'which subjects am I at risk in and when are those exams', 'plan my day').",
   unclear: 'The message is unclear, off-topic or does not match any other intent.',
 };

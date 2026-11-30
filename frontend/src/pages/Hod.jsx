@@ -82,12 +82,17 @@ export default function Hod({ onBack }) {
   const [schedulingExam, setSchedulingExam] = useState(false);
   const [examForm, setExamForm] = useState({
     subject_id: '',
+    exam_category: 'exam',
     exam_type: 'Internal Assessment',
     exam_date: '',
     start_time: '10:00',
     end_time: '12:00',
     classroom_id: '',
+    syllabus: '',
   });
+  const [editingHodSyllabusId, setEditingHodSyllabusId] = useState(null);
+  const [hodSyllabusDraft, setHodSyllabusDraft] = useState('');
+  const [savingHodSyllabusId, setSavingHodSyllabusId] = useState(null);
 
   const [showSlotModal, setShowSlotModal] = useState(false);
   const [schedulingSlot, setSchedulingSlot] = useState(false);
@@ -321,27 +326,52 @@ export default function Hod({ onBack }) {
     try {
       await api.scheduleHodExam({
         subject_id: examForm.subject_id,
+        exam_category: examForm.exam_category,
         exam_type: examForm.exam_type,
         exam_date: examForm.exam_date,
         start_time: examForm.start_time,
         end_time: examForm.end_time,
-        classroom_id: examForm.classroom_id || null,
+        classroom_id: examForm.exam_category === 'assignment' ? null : examForm.classroom_id || null,
+        syllabus: examForm.syllabus.trim() || null,
       });
-      setSuccess('New test/examination scheduled successfully!');
+      setSuccess(
+        examForm.exam_category === 'assignment'
+          ? 'New assignment scheduled successfully (no room required)!'
+          : 'New test/examination scheduled successfully!'
+      );
       setShowExamModal(false);
       setExamForm({
         subject_id: '',
+        exam_category: 'exam',
         exam_type: 'Internal Assessment',
         exam_date: '',
         start_time: '10:00',
         end_time: '12:00',
         classroom_id: '',
+        syllabus: '',
       });
       await loadAll();
     } catch (err) {
       setError(err.message || 'Failed to schedule examination');
     } finally {
       setSchedulingExam(false);
+    }
+  };
+
+  const handleSaveHodSyllabus = async (examId) => {
+    setSavingHodSyllabusId(examId);
+    setError('');
+    setSuccess('');
+    try {
+      await api.saveHodExamSyllabus(examId, hodSyllabusDraft.trim() || null);
+      setSuccess('Exam syllabus updated.');
+      setEditingHodSyllabusId(null);
+      setHodSyllabusDraft('');
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Failed to update exam syllabus');
+    } finally {
+      setSavingHodSyllabusId(null);
     }
   };
 
@@ -928,20 +958,64 @@ export default function Hod({ onBack }) {
                     </div>
 
                     <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Category *</label>
+                      <select
+                        className={fieldStyle}
+                        value={examForm.exam_category}
+                        onChange={(e) => {
+                          const cat = e.target.value;
+                          setExamForm({
+                            ...examForm,
+                            exam_category: cat,
+                            exam_type:
+                              cat === 'assignment'
+                                ? 'Assignment'
+                                : examForm.exam_type === 'Assignment' || examForm.exam_type === 'Lab Assignment'
+                                ? 'Internal Assessment'
+                                : examForm.exam_type,
+                            classroom_id: cat === 'assignment' ? '' : examForm.classroom_id,
+                          });
+                        }}
+                      >
+                        <option value="exam">Exam / Test (Classroom required)</option>
+                        <option value="assignment">Assignment (No room needed)</option>
+                      </select>
+                    </div>
+
+                    <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">Assessment / Exam Type *</label>
                       <select
                         className={fieldStyle}
                         value={examForm.exam_type}
-                        onChange={(e) => setExamForm({ ...examForm, exam_type: e.target.value })}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const isAssign = /assignment/i.test(val);
+                          setExamForm({
+                            ...examForm,
+                            exam_type: val,
+                            exam_category: isAssign ? 'assignment' : 'exam',
+                            classroom_id: isAssign ? '' : examForm.classroom_id,
+                          });
+                        }}
                         required
                       >
-                        <option value="Internal Assessment">Internal Assessment</option>
-                        <option value="Mid-Semester Exam">Mid-Semester Exam</option>
-                        <option value="Unit Test 1">Unit Test 1</option>
-                        <option value="Unit Test 2">Unit Test 2</option>
-                        <option value="Special Practical Assessment">Special Practical Assessment</option>
-                        <option value="Executive Viva Voce">Executive Viva Voce</option>
-                        <option value="End-Semester Examination">End-Semester Examination</option>
+                        {examForm.exam_category === 'assignment' ? (
+                          <>
+                            <option value="Assignment">Assignment</option>
+                            <option value="Lab Assignment">Lab Assignment</option>
+                            <option value="Project Submission">Project Submission</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="Internal Assessment">Internal Assessment</option>
+                            <option value="Mid-Semester Exam">Mid-Semester Exam</option>
+                            <option value="Unit Test 1">Unit Test 1</option>
+                            <option value="Unit Test 2">Unit Test 2</option>
+                            <option value="Special Practical Assessment">Special Practical Assessment</option>
+                            <option value="Executive Viva Voce">Executive Viva Voce</option>
+                            <option value="End-Semester Examination">End-Semester Examination</option>
+                          </>
+                        )}
                       </select>
                     </div>
 
@@ -980,21 +1054,42 @@ export default function Hod({ onBack }) {
 
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">Classroom / Venue</label>
-                      <select
+                      {examForm.exam_category === 'assignment' ? (
+                        <div className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-500">
+                          No classroom needed for assignments
+                        </div>
+                      ) : (
+                        <>
+                          <select
+                            className={fieldStyle}
+                            value={examForm.classroom_id}
+                            onChange={(e) => setExamForm({ ...examForm, classroom_id: e.target.value })}
+                          >
+                            <option value="">Leave unallocated (Assign venue later)</option>
+                            {classrooms.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.room_number} &middot; {c.building_name} (Floor {c.floor_number})
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            If left unallocated, this will appear in your Pending Action Items.
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2 lg:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Syllabus / Covered Topics (Optional)
+                      </label>
+                      <textarea
+                        rows={2}
                         className={fieldStyle}
-                        value={examForm.classroom_id}
-                        onChange={(e) => setExamForm({ ...examForm, classroom_id: e.target.value })}
-                      >
-                        <option value="">Leave unallocated (Assign venue later)</option>
-                        {classrooms.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.room_number} &middot; {c.building_name} (Floor {c.floor_number})
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        If left unallocated, this will appear in your Pending Action Items.
-                      </p>
+                        value={examForm.syllabus}
+                        onChange={(e) => setExamForm({ ...examForm, syllabus: e.target.value })}
+                        placeholder="e.g. Unit 1 & 2: Normalization (1NF–3NF), ER Diagrams, SQL Joins (the subject teacher can also set or update this later)"
+                      />
                     </div>
 
                     <div className="md:col-span-2 lg:col-span-3 flex items-center justify-end gap-2 pt-2 border-t border-purple-200/50">
@@ -1029,34 +1124,102 @@ export default function Hod({ onBack }) {
                       <th className="p-3">Type</th>
                       <th className="p-3">Course & Subject</th>
                       <th className="p-3">Classroom / Hall</th>
+                      <th className="p-3">Syllabus</th>
                       <th className="p-3">Grading Assignee</th>
                       <th className="p-3 text-center">Marks Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {scheduleData?.examinations?.map((e) => (
-                      <tr key={e.id} className="hover:bg-slate-50/50">
+                      <tr key={e.id} className="hover:bg-slate-50/50 align-top">
                         <td className="p-3">
                           <div className="font-semibold text-slate-900">{e.exam_date}</div>
                           <div className="text-slate-400 text-[11px]">{e.start_time} - {e.end_time}</div>
                         </td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold border border-indigo-200">
-                            {e.exam_type}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                                e.exam_category === 'assignment'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              }`}
+                            >
+                              {e.exam_type}
+                            </span>
+                            {e.exam_category === 'assignment' && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
+                                Assignment
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-3">
                           <div className="font-semibold text-slate-800">{e.subject_code} &middot; {e.subject_name}</div>
                           <div className="text-slate-400 text-[11px]">{e.course_name} (Sem {e.semester})</div>
                         </td>
                         <td className="p-3">
-                          {e.missing_room ? (
+                          {e.exam_category === 'assignment' ? (
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium">
+                              No Room Needed
+                            </span>
+                          ) : e.missing_room ? (
                             <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[11px] font-bold border border-rose-200">
                               No Room Assigned
                             </span>
                           ) : (
                             <div className="text-slate-700 font-medium">
                               {e.room_number} <span className="text-slate-400 text-[11px]">({e.building_name})</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3 max-w-xs">
+                          {editingHodSyllabusId === e.id ? (
+                            <div className="space-y-1.5">
+                              <textarea
+                                rows={2}
+                                className={fieldStyle}
+                                value={hodSyllabusDraft}
+                                onChange={(ev) => setHodSyllabusDraft(ev.target.value)}
+                                placeholder="Enter exam/assignment syllabus..."
+                              />
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={savingHodSyllabusId === e.id}
+                                  onClick={() => handleSaveHodSyllabus(e.id)}
+                                  className="px-2 py-1 rounded-lg bg-purple-600 text-white text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                  {savingHodSyllabusId === e.id ? 'Saving...' : 'Save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingHodSyllabusId(null)}
+                                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 text-[10px] font-semibold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              {e.syllabus ? (
+                                <div className="text-[11px] text-slate-700 line-clamp-2">{e.syllabus}</div>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">Not set</span>
+                              )}
+                              <div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingHodSyllabusId(e.id);
+                                    setHodSyllabusDraft(e.syllabus || '');
+                                  }}
+                                  className="text-[10px] font-semibold text-purple-600 hover:text-purple-800 cursor-pointer"
+                                >
+                                  {e.syllabus ? 'Edit Syllabus' : '+ Add Syllabus'}
+                                </button>
+                              </div>
                             </div>
                           )}
                         </td>

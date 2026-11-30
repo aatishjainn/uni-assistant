@@ -164,10 +164,12 @@ router.post('/subjects/:id/timetable', asyncHandler(async (req, res) => {
 const examSchema = z.object({
   subject_id: z.string().uuid(),
   exam_type: z.string().trim().min(1).max(100),
+  exam_category: z.enum(['exam', 'assignment']).optional(),
   exam_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'exam_date must be YYYY-MM-DD'),
   start_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'start_time must be HH:MM'),
   end_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'end_time must be HH:MM'),
   classroom_id: z.string().uuid().nullable().optional(),
+  syllabus: z.preprocess(emptyToNull, z.string().trim().max(4000).nullable().optional()),
 }).refine((data) => data.end_time > data.start_time, {
   message: 'end_time must be after start_time',
   path: ['end_time'],
@@ -178,6 +180,16 @@ router.post('/examinations', asyncHandler(async (req, res) => {
   if (!parsed.success) return bad(res, parsed.error.issues[0].message);
   const created = await hod.scheduleExamination(req.user.id, parsed.data);
   res.status(201).json({ success: true, examination: created });
+}));
+
+router.put('/examinations/:id/syllabus', asyncHandler(async (req, res) => {
+  if (!uuid.safeParse(req.params.id).success) return bad(res, 'Invalid examination id');
+  const parsed = z.object({
+    syllabus: z.preprocess(emptyToNull, z.string().trim().max(4000).nullable()),
+  }).strict().safeParse(req.body);
+  if (!parsed.success) return bad(res, parsed.error.issues[0].message);
+  const updated = await hod.updateExamSyllabus(req.user.id, req.params.id, parsed.data.syllabus);
+  res.json({ success: true, examination: updated });
 }));
 
 module.exports = router;

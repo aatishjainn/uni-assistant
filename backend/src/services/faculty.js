@@ -26,6 +26,9 @@ async function getGradingTasks(userId) {
   const { rows } = await db.query(
     `SELECT e.id, sub.id AS subject_id, sub.subject_code, sub.subject_name,
             c.course_name, sub.semester, e.exam_type,
+            COALESCE(e.exam_category, 'exam') AS exam_category,
+            e.syllabus,
+            to_char(e.syllabus_updated_at, 'YYYY-MM-DD HH24:MI') AS syllabus_updated_at,
             to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
             to_char(e.start_time, 'HH24:MI') AS start_time,
             to_char(e.end_time, 'HH24:MI') AS end_time,
@@ -798,6 +801,17 @@ async function uploadWeeklyAttendanceFromFile(userId, subjectId, weekParam, file
                      records_count = EXCLUDED.records_count`,
       [subjectId, fac.id, weekStart, userId, dateCols.length, entries.length]
     );
+    await client.query(
+      `UPDATE faculty_notifications
+          SET is_read = TRUE,
+              read_at = COALESCE(read_at, now())
+        WHERE faculty_id = $1
+          AND subject_id = $2
+          AND week_start = $3::date
+          AND notification_type = 'attendance_reminder'
+          AND is_read = FALSE`,
+      [fac.id, subjectId, weekStart]
+    );
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
@@ -975,16 +989,250 @@ async function getScopedStudentRecord(userId, queryText, subjectCodeFilter = nul
   };
 }
 
+/**
+ * Returns notifications (e.g. HOD weekly attendance reminders) scoped strictly to the signed-in faculty member.
+ */
+async function getFacultyNotifications(userId) {
+  const fac = await getFacultyByUserId(userId);
+  const { rows } = await db.query(
+    `SELECT fn.id, fn.notification_type, fn.title, fn.message,
+            to_char(fn.week_start, 'YYYY-MM-DD') AS week_start,
+            fn.subject_id, sub.subject_code, sub.subject_name, c.course_name, sub.semester,
+            fn.is_read,
+            to_char(fn.read_at, 'YYYY-MM-DD HH24:MI') AS read_at,
+            to_char(fn.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
+            sender.full_name AS sender_name,
+            (
+              fn.subject_id IS NOT NULL
+              AND fn.week_start IS NOT NULL
+              AND EXISTS (
+                SELECT 1
+                  FROM weekly_attendance_submissions was
+                 WHERE was.subject_id = fn.subject_id
+                   AND was.week_start = fn.week_start
+              )
+            ) AS is_resolved
+       FROM faculty_notifications fn
+       LEFT JOIN subjects sub ON sub.id = fn.subject_id
+       LEFT JOIN courses c ON c.id = sub.course_id
+       LEFT JOIN users sender ON sender.id = fn.created_by
+      WHERE fn.faculty_id = $1
+      ORDER BY fn.is_read ASC, fn.created_at DESC
+      LIMIT 50`,
+    [fac.id]
+  );
+
+  const unread_count = rows.filter((r) => !r.is_read).length;
+  return {
+    notifications: rows,
+    unread_count,
+  };
+}
+
+/**
+ * Marks a single faculty notification as read, verifying ownership by the signed-in teacher.
+ */
+async function markFacultyNotificationRead(userId, notificationId) {
+  const fac = await getFacultyByUserId(userId);
+  const { rows } = await db.query(
+    `UPDATE faculty_notifications
+        SET is_read = TRUE,
+            read_at = COALESCE(read_at, now())
+      WHERE id = $1 AND faculty_id = $2
+      RETURNING id, is_read, to_char(read_at, 'YYYY-MM-DD HH24:MI') AS read_at`,
+    [notificationId, fac.id]
+  );
+  if (!rows[0]) {
+    const err = new Error('Notification not found');
+    err.status = 404;
+    throw err;
+  }
+  return { ok: true, notification: rows[0] };
+}
+
+/**
+ * Marks all unread notifications for the signed-in faculty member as read.
+ */
+async function markAllFacultyNotificationsRead(userId) {
+  const fac = await getFacultyByUserId(userId);
+  const { rowCount } = await db.query(
+    `UPDATE faculty_notifications
+        SET is_read = TRUE,
+            read_at = COALESCE(read_at, now())
+      WHERE faculty_id = $1 AND is_read = FALSE`,
+    [fac.id]
+  );
+  return { ok: true, marked_count: rowCount || 0 };
+}
+
+/**
+ * Lists previously logged weekly attendance batches for subjects assigned to the signed-in teacher.
+ */
+async function getAttendanceHistory(userId, subjectId = null) {
+  const fac = await getFacultyByUserId(userId);
+  if (subjectId) {
+    await assertTeacherSubject(fac.id, subjectId);
+  }
+
+  const params = [fac.id];
+  let subjectClause = '';
+  if (subjectId) {
+    params.push(subjectId);
+    subjectClause = 'AND sub.id = $2';
+  }
+
+  const { rows } = await db.query(
+    `WITH logged_weeks AS (
+       SELECT a.subject_id,
+              date_trunc('week', a.class_date)::date AS week_start_date,
+              array_agg(DISTINCT to_char(a.class_date, 'YYYY-MM-DD') ORDER BY to_char(a.class_date, 'YYYY-MM-DD')) AS dates_logged,
+              COUNT(DISTINCT a.class_date)::int AS days_count,
+              COUNT(*)::int AS records_count,
+              COUNT(*) FILTER (WHERE a.status = 'present')::int AS present_count,
+              COUNT(*) FILTER (WHERE a.status = 'absent')::int AS absent_count,
+              COUNT(*) FILTER (WHERE a.status = 'leave')::int AS leave_count
+         FROM attendance a
+         JOIN faculty_subjects fs ON fs.subject_id = a.subject_id AND fs.faculty_id = $1
+        GROUP BY a.subject_id, date_trunc('week', a.class_date)::date
+     )
+     SELECT lw.subject_id,
+            sub.subject_code,
+            sub.subject_name,
+            c.course_name,
+            sub.semester,
+            to_char(lw.week_start_date, 'YYYY-MM-DD') AS week_start,
+            to_char(lw.week_start_date + 6, 'YYYY-MM-DD') AS week_end,
+            lw.dates_logged,
+            lw.days_count,
+            lw.records_count,
+            lw.present_count,
+            lw.absent_count,
+            lw.leave_count,
+            ROUND(100.0 * lw.present_count / NULLIF(lw.records_count, 0), 1)::float8 AS attendance_pct,
+            to_char(was.submitted_at, 'YYYY-MM-DD HH24:MI') AS submitted_at
+       FROM logged_weeks lw
+       JOIN subjects sub ON sub.id = lw.subject_id
+       JOIN courses c ON c.id = sub.course_id
+       LEFT JOIN weekly_attendance_submissions was
+              ON was.subject_id = lw.subject_id AND was.week_start = lw.week_start_date
+      WHERE 1 = 1 ${subjectClause}
+      ORDER BY lw.week_start_date DESC, sub.subject_code ASC
+      LIMIT 100`,
+    params
+  );
+
+  return { history: rows };
+}
+
+/**
+ * Lists scheduled exams and assignments for subjects taught by or assigned for grading to the signed-in teacher.
+ */
+async function getFacultyExams(userId) {
+  const fac = await getFacultyByUserId(userId);
+  const { rows } = await db.query(
+    `SELECT DISTINCT ON (e.exam_date, e.start_time, e.id)
+            e.id, sub.id AS subject_id, sub.subject_code, sub.subject_name,
+            c.course_name, sub.semester, e.exam_type,
+            COALESCE(e.exam_category, 'exam') AS exam_category,
+            e.syllabus,
+            to_char(e.syllabus_updated_at, 'YYYY-MM-DD HH24:MI') AS syllabus_updated_at,
+            sbu.full_name AS syllabus_updated_by_name,
+            to_char(e.exam_date, 'YYYY-MM-DD') AS exam_date,
+            to_char(e.start_time, 'HH24:MI') AS start_time,
+            to_char(e.end_time, 'HH24:MI') AS end_time,
+            cr.room_number, b.building_name,
+            (e.grading_faculty_id = $1) AS is_grading_assigned
+       FROM examinations e
+       JOIN subjects sub ON sub.id = e.subject_id
+       JOIN courses c ON c.id = sub.course_id
+       LEFT JOIN classrooms cr ON cr.id = e.classroom_id
+       LEFT JOIN buildings b ON b.id = cr.building_id
+       LEFT JOIN users sbu ON sbu.id = e.syllabus_updated_by
+      WHERE e.grading_faculty_id = $1
+         OR EXISTS (
+           SELECT 1
+             FROM faculty_subjects fs
+            WHERE fs.subject_id = e.subject_id
+              AND fs.faculty_id = $1
+         )
+      ORDER BY e.exam_date DESC, e.start_time ASC, e.id`,
+    [fac.id]
+  );
+
+  return { faculty: fac, exams: rows };
+}
+
+/**
+ * Allows the teacher assigned to a subject (or assigned to grade the exam) to set or update the exam syllabus.
+ */
+async function updateExamSyllabus(userId, examId, syllabus) {
+  const fac = await getFacultyByUserId(userId);
+  const check = await db.query(
+    `SELECT e.id, e.subject_id, e.exam_type, COALESCE(e.exam_category, 'exam') AS exam_category,
+            sub.subject_code, sub.subject_name,
+            (
+              e.grading_faculty_id = $2
+              OR EXISTS (
+                SELECT 1
+                  FROM faculty_subjects fs
+                 WHERE fs.subject_id = e.subject_id
+                   AND fs.faculty_id = $2
+              )
+            ) AS can_edit
+       FROM examinations e
+       JOIN subjects sub ON sub.id = e.subject_id
+      WHERE e.id = $1`,
+    [examId, fac.id]
+  );
+
+  const exam = check.rows[0];
+  if (!exam) {
+    const err = new Error('Examination not found');
+    err.status = 404;
+    throw err;
+  }
+  if (!exam.can_edit) {
+    const err = new Error('You are not assigned to teach or grade this subject');
+    err.status = 403;
+    throw err;
+  }
+
+  const clean = typeof syllabus === 'string' && syllabus.trim() ? syllabus.trim() : null;
+  const { rows } = await db.query(
+    `UPDATE examinations
+        SET syllabus = $1,
+            syllabus_updated_at = CASE WHEN $1::text IS NULL THEN NULL ELSE now() END,
+            syllabus_updated_by = CASE WHEN $1::text IS NULL THEN NULL ELSE $2::uuid END
+      WHERE id = $3
+     RETURNING id, subject_id, exam_type, exam_category, syllabus,
+               to_char(syllabus_updated_at, 'YYYY-MM-DD HH24:MI') AS syllabus_updated_at`,
+    [clean, userId, examId]
+  );
+
+  await audit(userId, 'faculty_update_exam_syllabus', 'examination', examId, {
+    subject_code: exam.subject_code,
+    has_syllabus: Boolean(clean),
+  });
+
+  return { ok: true, examination: rows[0] };
+}
+
 module.exports = {
   getFacultyByUserId,
   getGradingTasks,
+  getFacultyExams,
+  updateExamSyllabus,
   getExamStudentsForGrading,
   getBlankMarksCsv,
   submitExamMarks,
   uploadExamMarksFromFile,
   getAttendanceSheets,
+  getAttendanceHistory,
   getBlankAttendanceCsv,
   getWeeklyAttendanceRecords,
   uploadWeeklyAttendanceFromFile,
   getScopedStudentRecord,
+  getFacultyNotifications,
+  markFacultyNotificationRead,
+  markAllFacultyNotificationsRead,
 };

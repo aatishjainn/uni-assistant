@@ -15,11 +15,12 @@ before(async () => {
   process.env.CHAT_RATE_LIMIT = '1000';
   const app = require('../src/app');
   db = require('../src/db'); ai = require('../src/services/ai'); config = require('../src/config'); agent = require('../src/services/agent');
-  Object.assign(originals, { agentStep: ai.agentStep, classify: ai.classify, embed: ai.embed, chat: ai.chat, answer: ai.answer });
+  Object.assign(originals, { agentStep: ai.agentStep, classify: ai.classify, embed: ai.embed, chat: ai.chat, answer: ai.answer, generate: ai.generate });
   config.agentRunsPerMinute = 1000;
   ai.agentStep = async (payload) => { plans.push(JSON.parse(JSON.stringify(payload))); return script(payload, plans.length); };
   ai.embed = async () => { throw new Error('no embeddings in tests'); };       // keyword search only
   ai.chat = async (m) => ({ answer: 'GENERAL:' + m, sources: [] });
+  ai.generate = async (type, topic, count) => ({ answer: `GENERATED ${count} ${type.toUpperCase()} for ${topic}`, sources: [] });
   appServer = app.listen(0, '127.0.0.1');
   await new Promise((r) => appServer.once('listening', r));
   BASE = `http://127.0.0.1:${appServer.address().port}`;
@@ -309,4 +310,30 @@ test('hod in agent mode can look up department students and teachers, but is blo
     assert.ok(!agent.availableTools(role).has('hod_student_record'), role);
     assert.ok(!agent.availableTools(role).has('hod_faculty_detail'), role);
   }
+});
+
+test('teacher in agent mode can retrieve syllabus from DB and generate MCQs via generate_study_material', async () => {
+  const id = (await db.query(`INSERT INTO knowledge_documents (title, storage_path, document_type, status, is_approved, visibility)
+    VALUES ('TEST Agent Syllabus', 'syl.pdf', 'syllabus', 'indexed', true, 'public') RETURNING id`)).rows[0].id;
+  await db.query(
+    'INSERT INTO document_chunks (document_id, chunk_index, chunk_text, page_number) VALUES ($1, 0, $2, 1)',
+    [id, 'ZorblaxUnit4 DBMS Unit 4: Transactions, ACID properties, concurrency control and recovery.']
+  );
+
+  assert.ok(agent.availableTools('teacher').has('generate_study_material'));
+  script = (p, n) => {
+    if (n === 1) return calls(['search_documents', { query: 'ZorblaxUnit4 transactions recovery' }]);
+    if (n === 2) {
+      return calls([
+        'generate_study_material',
+        { type: 'mcq', topic: 'Transactions, ACID properties, concurrency control and recovery', count: 10 },
+      ]);
+    }
+    return final(`${p.observations[1].result.content} [1]`);
+  };
+
+  const r = await run('teacher@uni.test', 'i need mcq on unit 4 dbms. 10 questions');
+  assert.strictEqual(r.status, 200);
+  assert.match(r.json.answer, /GENERATED 10 MCQ for Transactions, ACID properties/);
+  assert.strictEqual(r.json.sources[0].title, 'TEST Agent Syllabus');
 });

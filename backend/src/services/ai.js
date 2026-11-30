@@ -30,6 +30,7 @@ async function ingest(buffer, kind, filename) {
 
 module.exports = {
   chat: (message, history, mode) => post('/ai/chat', { message, history, mode }),
+  generate: (type, topic, count = 10, difficulty = 'medium') => post('/ai/generate', { type, topic, count, difficulty }, 45000),
   classify: (message, recent, intents) => post('/ai/classify', { message, recent, intents }, 25000),
   answer: (payload) => post('/ai/answer', payload),
   agentStep: (payload) => post('/ai/agent/step', payload, 40000),

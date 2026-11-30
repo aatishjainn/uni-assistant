@@ -22,6 +22,10 @@ const dayArgs = { doc: '{"day": "today|tomorrow|monday..sunday|week (optional)"}
 // argument documentation (shown to the model) + the schema that is actually enforced
 const ARGS = {
   student_timetable: dayArgs,
+  student_exam_syllabus: {
+    doc: '{"subject": "optional subject name or code (e.g. BCA401 or DBMS)"}',
+    schema: z.object({ subject: z.string().trim().min(1).max(100).optional() }).strict(),
+  },
   teacher_timetable: dayArgs,
   teacher_student_record: {
     doc: '{"student": "student full name or roll number", "subject_code": "optional subject code (e.g. BCA401)"}',
@@ -95,6 +99,22 @@ const EXTRA = {
     schema: z.object({}).strict(),
     run: async ({ now }) => ({ date: now.date, weekday: ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][now.dow], time: now.time }),
   },
+  generate_study_material: {
+    roles: ALL_ROLES,
+    timeoutMs: 45000,
+    description: 'Generate academic practice or teaching materials (MCQs, assignment questions, lesson plans, project ideas, or interview questions) for any syllabus or study topic.',
+    doc: '{"type": "mcq|assignment|lesson_plan|project_ideas|interview_questions", "topic": "syllabus or study topic", "count": "optional integer 1-30 (default 10)", "difficulty": "optional easy|medium|hard"}',
+    schema: z.object({
+      type: z.enum(['mcq', 'assignment', 'lesson_plan', 'project_ideas', 'interview_questions']).default('mcq'),
+      topic: z.string().trim().min(2).max(1000),
+      count: z.coerce.number().int().min(1).max(30).optional(),
+      difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+    }).strict(),
+    run: async (_ctx, { type = 'mcq', topic, count = 10, difficulty = 'medium' }) => {
+      const out = await ai.generate(type, topic, count, difficulty);
+      return { type, topic, count, difficulty, content: out.answer };
+    },
+  },
 };
 
 // The tools one role may use: existing registry tools + the agent-only tools above
@@ -124,7 +144,7 @@ async function execute(name, rawArgs, ctx, tools) {
   const parsed = tool.schema.safeParse(rawArgs ?? {});
   if (!parsed.success) return { ok: false, error: `Invalid arguments for ${name}: ${parsed.error.issues[0].message}. Expected ${tool.doc}` };
   try {
-    const out = (await withTimeout(tool.run(ctx, parsed.data), TOOL_TIMEOUT_MS)) || {};
+    const out = (await withTimeout(tool.run(ctx, parsed.data), tool.timeoutMs || TOOL_TIMEOUT_MS)) || {};
     const { _ui: ui, ...result } = out;           // _ui is for the app (e.g. "show on map"), not for the model
     return { ok: true, result, ui };
   } catch (err) {
