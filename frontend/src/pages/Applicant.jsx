@@ -19,11 +19,11 @@ const TABS = [
 ];
 
 const fieldStyle =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/10 transition-all';
+  'w-full rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] focus:bg-white px-3 py-2 text-xs text-[#171415] placeholder:text-[#888888] focus:outline-none focus:border-[#8B1738] focus:ring-2 focus:ring-[#641421]/10 transition-all';
 const btnPrimary =
-  'inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
+  'inline-flex items-center gap-1.5 rounded-xl bg-[#641421] hover:bg-[#171415] text-white text-xs font-semibold px-4 py-2 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 const btnSecondary =
-  'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
+  'inline-flex items-center gap-1.5 rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] hover:bg-[#fff1f3] hover:border-[#641421] text-[#171415] text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 
 const STATUS_BADGE = {
   pending: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -116,7 +116,7 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
         passing_year: Number(form.passing_year),
       });
       setSuccess(
-        `Admission application ${res.application.application_number} submitted for ${res.application.course_name}! The administration team will review your application.`
+        `Admission application ${res.application.application_number} submitted for ${res.application.track_name || res.application.course_name}! The administration team will review your application.`
       );
       setForm((prev) => ({
         ...prev,
@@ -132,23 +132,24 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
   };
 
   return (
-    <div className="h-full flex flex-col bg-slate-50 overflow-hidden text-slate-800">
+    <div className="h-screen flex flex-col bg-[#FAF8F6] overflow-hidden text-[#171415]">
+      <div className="h-1 bg-[#641421] shrink-0" />
       {/* Top Navbar */}
-      <header className="h-14 border-b border-slate-200/90 px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-20">
+      <header className="h-14 border-b border-[#ECE5E2] px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#686868] hover:text-[#641421] transition-colors p-1.5 rounded-lg hover:bg-[#fff1f3] cursor-pointer"
           >
             <span>&larr; Back to Chat</span>
           </button>
-          <div className="h-4 w-px bg-slate-200" />
+          <div className="h-4 w-px bg-[#E5DDD9]" />
           <div className="flex items-center gap-2">
-            <span className="p-1 rounded-md bg-amber-100 text-amber-700">
+            <span className="p-1 rounded-sm bg-[#641421] text-white">
               <GraduationCap className="w-4 h-4" />
             </span>
-            <span className="font-semibold text-xs md:text-sm text-slate-900">
-              Admissions Portal &middot; Online Application
+            <span className="font-semibold text-xs md:text-sm text-[#171415]">
+              Admissions Portal &middot; <span className="text-[#8B1738]">Online Application</span>
             </span>
           </div>
         </div>
@@ -157,16 +158,16 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
           {unseenCount > 0 && (
             <button
               onClick={() => setActiveTab('Status')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#fff1f3] text-[#641421] border border-[#bd8d94]/50 hover:bg-[#641421] hover:text-white transition-all cursor-pointer"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#ED1F80] animate-pulse" />
               <span>{unseenCount} Status Update</span>
             </button>
           )}
           <button
             onClick={loadAll}
             disabled={loading}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[#686868] hover:text-[#641421] hover:bg-[#fff1f3] transition-colors cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -176,8 +177,8 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
 
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-60 border-r border-slate-200/80 bg-white p-3 space-y-1 shrink-0 overflow-y-auto hidden md:block">
-          <div className="px-3 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+        <aside className="w-60 border-r border-[#ECE5E2] bg-white p-3 space-y-1 shrink-0 overflow-y-auto hidden md:block">
+          <div className="px-3 py-2 text-[10px] font-bold text-[#681522] uppercase tracking-[0.12em]">
             Applicant Workspace
           </div>
           {TABS.map((t) => {
@@ -189,16 +190,16 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
                 onClick={() => setActiveTab(t.id)}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
                   active
-                    ? 'bg-amber-50 text-amber-800 font-semibold shadow-2xs border border-amber-200/70'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-[#641421] text-white font-semibold shadow-2xs'
+                    : 'text-[#686868] hover:text-[#641421] hover:bg-[#fff1f3]/70'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <Icon className={`w-4 h-4 ${active ? 'text-amber-600' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#FFD1DA]' : 'text-[#888888]'}`} />
                   <span>{t.label}</span>
                 </div>
                 {t.id === 'Status' && unseenCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#ED1F80] text-white text-[10px] font-bold">
                     {unseenCount}
                   </span>
                 )}
@@ -214,10 +215,10 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium ${
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                   activeTab === t.id
-                    ? 'bg-amber-600 text-white font-semibold'
-                    : 'bg-white border border-slate-200 text-slate-700'
+                    ? 'bg-[#641421] text-white font-semibold'
+                    : 'bg-white border border-[#E5DDD9] text-[#171415]'
                 }`}
               >
                 {t.label}
@@ -247,60 +248,113 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
 
           {/* TAB 1: ADMISSION APPLICATION FORM */}
           {activeTab === 'Apply' && (
-            <div className="max-w-3xl space-y-5 animate-fade-in">
+            <div className="w-full max-w-7xl mx-auto space-y-5 animate-fade-in">
               <div>
-                <h1 className="text-lg font-bold text-slate-900">University Admission Application Form</h1>
+                <h1 className="text-lg font-bold text-slate-900">Admissions Application Form</h1>
                 <p className="text-xs text-slate-500">
-                  Complete your personal and academic details below to apply for an approved degree program.
+                  Select a track and complete your personal and academic details below to apply.
                 </p>
               </div>
 
               {courses.length === 0 && !loading ? (
                 <div className="p-6 rounded-2xl bg-white border border-slate-200 text-xs text-slate-500 text-center">
-                  No courses are currently open for admission.
+                  No tracks are currently open for admission.
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                   {/* Course Selection & Info Card */}
-                  <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
+                  <div className="lg:col-span-5 lg:sticky lg:top-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
                     <div className="flex items-center gap-2 text-xs font-bold text-slate-800 uppercase tracking-wider">
-                      <BookOpen className="w-4 h-4 text-amber-600" />
-                      <span>1. Select Program / Course</span>
+                      <BookOpen className="w-4 h-4 text-[#641421]" />
+                      <span>1. Select Program / Track</span>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Course Applying For *</label>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Track Applying For *</label>
                       <select
                         className={fieldStyle}
                         value={form.course_id}
                         onChange={(e) => setForm({ ...form, course_id: e.target.value })}
                         required
                       >
-                        <option value="">Select Course...</option>
+                        <option value="">Select Track...</option>
                         {courses.map((c) => (
                           <option key={c.course_id} value={c.course_id}>
-                            {c.course_name} ({c.department_name} &middot; {c.duration_years} Years)
+                            {c.track_name || c.course_name} ({c.department_name}{c.fee_amount != null ? ` · $${Number(c.fee_amount).toLocaleString()}` : ''})
                           </option>
                         ))}
                       </select>
                     </div>
 
                     {selectedCourse && (
-                      <div className="rounded-xl bg-amber-50/50 border border-amber-200/70 p-3 text-[11px] text-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div><strong>Department:</strong> {selectedCourse.department_name}</div>
-                        <div><strong>Annual Fee:</strong> {selectedCourse.fee_amount ? `₹${Number(selectedCourse.fee_amount).toLocaleString()}` : 'Not specified'}</div>
-                        <div className="sm:col-span-2"><strong>Eligibility:</strong> {selectedCourse.eligibility || 'Contact admissions'}</div>
-                        <div><strong>Deadline:</strong> {selectedCourse.application_deadline || 'Open'}</div>
-                        <div><strong>Required Docs:</strong> {selectedCourse.required_documents || 'Standard academic records'}</div>
+                      <div className="rounded-xl bg-[#FAF8F6] border border-[#E5DDD9] p-4 text-[11px] text-[#171415] space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-[#ECE5E2]">
+                          <div>
+                            <div className="text-sm font-bold text-[#171415]">
+                              {selectedCourse.track_name || selectedCourse.course_name}
+                            </div>
+                            <div className="text-[11px] text-[#686868]">
+                              {selectedCourse.department_name}
+                              {selectedCourse.duration_format ? ` · ${selectedCourse.duration_format}` : ''}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-base font-extrabold text-[#641421]">
+                              {selectedCourse.fee_amount != null ? `$${Number(selectedCourse.fee_amount).toLocaleString()}` : 'Not specified'}
+                              {selectedCourse.fee_amount != null && (
+                                <span className="text-[10px] font-medium text-[#686868] ml-1">total tuition</span>
+                              )}
+                            </div>
+                            {selectedCourse.installment_info && (
+                              <div className="text-[11px] font-medium text-[#8B1738]">{selectedCourse.installment_info}</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="sm:col-span-2"><strong>Eligibility:</strong> {selectedCourse.eligibility || 'Contact admissions'}</div>
+                          <div><strong>Deadline:</strong> {selectedCourse.application_deadline || 'Rolling / Open'}</div>
+                          <div><strong>Required Docs:</strong> {selectedCourse.required_documents || 'Standard academic records'}</div>
+                        </div>
+
+                        {selectedCourse.included_features && (
+                          <div className="pt-2 border-t border-[#ECE5E2]">
+                            <div className="font-bold text-[#681522] uppercase tracking-wider text-[10px] mb-1.5">
+                              Included in Track
+                            </div>
+                            <ul className="space-y-1 text-[#4A4346]">
+                              {selectedCourse.included_features.split(';').map((feat) => feat.trim()).filter(Boolean).map((feat) => (
+                                <li key={feat} className="flex items-start gap-1.5">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-[#641421] shrink-0 mt-0.5" />
+                                  <span>{feat}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {(selectedCourse.payment_options || selectedCourse.scholarship_info || selectedCourse.contact_info) && (
+                          <div className="pt-2 border-t border-[#ECE5E2] space-y-1.5 text-[#4A4346]">
+                            {selectedCourse.payment_options && (
+                              <div><strong className="text-[#171415]">Payment Options:</strong> {selectedCourse.payment_options}</div>
+                            )}
+                            {selectedCourse.scholarship_info && (
+                              <div><strong className="text-[#171415]">Financial Aid &amp; Grants:</strong> {selectedCourse.scholarship_info}</div>
+                            )}
+                            {selectedCourse.contact_info && (
+                              <div><strong className="text-[#171415]">Admissions Contact:</strong> {selectedCourse.contact_info}</div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 
                     {alreadyAppliedForCourse && (
-                      <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-2.5 text-xs text-indigo-800 flex items-center justify-between gap-2">
-                        <span>You already have an active application for <strong>{selectedCourse?.course_name}</strong>.</span>
+                      <div className="rounded-xl bg-[#fff1f3] border border-[#bd8d94]/50 p-2.5 text-xs text-[#641421] flex items-center justify-between gap-2">
+                        <span>You already have an active application for <strong>{selectedCourse?.track_name || selectedCourse?.course_name}</strong>.</span>
                         <button
                           type="button"
                           onClick={() => setActiveTab('Status')}
-                          className="font-semibold text-indigo-700 hover:underline whitespace-nowrap cursor-pointer"
+                          className="font-semibold text-[#641421] hover:underline whitespace-nowrap cursor-pointer"
                         >
                           View Status &rarr;
                         </button>
@@ -308,7 +362,8 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
                     )}
                   </div>
 
-                  {/* Personal Details */}
+                  {/* Personal Details & Academic History */}
+                  <div className="lg:col-span-7 space-y-5">
                   <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
                     <div className="text-xs font-bold text-slate-800 uppercase tracking-wider">
                       2. Personal Information
@@ -482,6 +537,7 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
                       </button>
                     </div>
                   </div>
+                  </div>
                 </form>
               )}
             </div>
@@ -489,7 +545,7 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
 
           {/* TAB 2: MY APPLICATIONS */}
           {activeTab === 'Status' && (
-            <div className="max-w-4xl space-y-5 animate-fade-in">
+            <div className="w-full max-w-7xl mx-auto space-y-5 animate-fade-in">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h1 className="text-lg font-bold text-slate-900">My Admission Applications</h1>
@@ -502,7 +558,7 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
                   onClick={() => setActiveTab('Apply')}
                   className={btnPrimary}
                 >
-                  Apply for Another Course
+                  Apply for Another Track
                 </button>
               </div>
 
@@ -516,17 +572,17 @@ export default function Applicant({ user, onBack, initialTab = 'Apply' }) {
                   </button>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {applications.map((app) => (
                     <div key={app.id} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                            <span className="font-mono text-xs font-bold text-[#641421] bg-[#fff1f3] px-2 py-0.5 rounded border border-[#bd8d94]/50">
                               {app.application_number}
                             </span>
                             <span className="font-bold text-sm text-slate-900">
-                              {app.course_name} ({app.department_name})
+                              {app.track_name || app.course_name} ({app.department_name})
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 mt-1">

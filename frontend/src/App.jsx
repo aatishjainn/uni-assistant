@@ -11,12 +11,12 @@ const Applicant = lazy(() => import('./pages/Applicant.jsx'));
 const Campus = lazy(() => import('./pages/Campus.jsx'));
 
 const LoadingScreen = () => (
-  <div className="h-full flex flex-col items-center justify-center bg-slate-50 text-slate-500 gap-3">
-    <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs animate-pulse">
+  <div className="h-full flex flex-col items-center justify-center bg-[#FAF8F6] text-[#686868] gap-3">
+    <div className="w-11 h-11 rounded-xl bg-[#641421] text-white flex items-center justify-center shadow-sm animate-pulse">
       <GraduationCap className="w-5 h-5" />
     </div>
-    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-      <span className="w-3.5 h-3.5 border-2 border-indigo-600/30 border-t-indigo-600 rounded-full animate-spin" />
+    <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#681522]">
+      <span className="w-3.5 h-3.5 border-2 border-[#641421]/30 border-t-[#641421] rounded-full animate-spin" />
       <span>Loading University Portal…</span>
     </div>
   </div>

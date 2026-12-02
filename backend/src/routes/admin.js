@@ -123,21 +123,29 @@ router.delete('/documents/:id', asyncHandler(async (req, res) => {
 // ---------------------------------------------------------------- admissions
 const textOrNull = z.preprocess(emptyToNull, z.string().max(2000).nullable().optional());
 const admissionSchema = z.object({
+  track_name: textOrNull,
+  duration_format: textOrNull,
   eligibility: textOrNull,
   application_deadline: z.preprocess(emptyToNull, dateStr.nullable().optional()),
   fee_amount: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().min(0).max(100000000).nullable().optional()),
+  installment_info: textOrNull,
   required_documents: textOrNull,
   application_url: z.preprocess(emptyToNull, z.string().url().max(500).regex(/^https:\/\//, 'Link must start with https://').nullable().optional()),
   contact_info: textOrNull,
   scholarship_info: textOrNull,
+  included_features: textOrNull,
+  payment_options: textOrNull,
   status: z.enum(['draft', 'approved', 'closed']).optional(),
 }).strict();
 
 router.get('/admissions', asyncHandler(async (req, res) => {
   const { rows } = await db.query(
-    `SELECT a.id, c.course_name, a.eligibility, to_char(a.application_deadline,'YYYY-MM-DD') AS application_deadline,
-            a.fee_amount, a.required_documents, a.application_url, a.contact_info, a.scholarship_info, a.status
-       FROM admissions a JOIN courses c ON c.id = a.course_id ORDER BY c.course_name`);
+    `SELECT a.id, c.course_name, a.track_name, a.duration_format, a.eligibility,
+            to_char(a.application_deadline,'YYYY-MM-DD') AS application_deadline,
+            a.fee_amount, a.installment_info, a.required_documents, a.application_url,
+            a.contact_info, a.scholarship_info, a.included_features, a.payment_options, a.status
+       FROM admissions a JOIN courses c ON c.id = a.course_id
+       ORDER BY a.fee_amount ASC NULLS LAST, c.course_name`);
   res.json({ admissions: rows });
 }));
 
@@ -171,7 +179,7 @@ router.get('/admission-applications', asyncHandler(async (req, res) => {
   if (search) {
     params.push(search);
     conditions.push(
-      `(app.application_number ILIKE $${params.length} OR app.full_name ILIKE $${params.length} OR app.email ILIKE $${params.length} OR c.course_name ILIKE $${params.length})`
+      `(app.application_number ILIKE $${params.length} OR app.full_name ILIKE $${params.length} OR app.email ILIKE $${params.length} OR c.course_name ILIKE $${params.length} OR COALESCE(a.track_name, '') ILIKE $${params.length})`
     );
   }
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -179,7 +187,7 @@ router.get('/admission-applications', asyncHandler(async (req, res) => {
   const [listRes, countsRes] = await Promise.all([
     db.query(
       `SELECT app.id, app.application_number, app.applicant_user_id, app.course_id,
-              c.course_name, d.department_name,
+              c.course_name, a.track_name, d.department_name,
               app.full_name, app.email, app.phone,
               to_char(app.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
               app.gender, app.address, app.previous_qualification, app.previous_institution,
@@ -193,6 +201,7 @@ router.get('/admission-applications', asyncHandler(async (req, res) => {
          FROM admission_applications app
          JOIN courses c ON c.id = app.course_id
          JOIN departments d ON d.id = c.department_id
+         LEFT JOIN admissions a ON a.course_id = app.course_id
          LEFT JOIN users ru ON ru.id = app.reviewed_by
          LEFT JOIN users au ON au.id = app.applicant_user_id
          LEFT JOIN roles ur ON ur.id = au.role_id

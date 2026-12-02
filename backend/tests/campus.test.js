@@ -70,13 +70,13 @@ test('visitors can list buildings with coordinates and floors', async () => {
 });
 
 test('place search understands everyday wording', async () => {
-  const cases = [['computer lab 1', 'Computer Lab 1'], ['exam department', 'Examination Department'], ['hod office', 'HOD Office - Computer Science'],
-    ['canteen', 'Cafeteria'], ['admin office', 'Administrative Office'], ['library', 'Library'], ['seminar hall', 'Seminar Hall'], ['room 301', 'Room 301 (BBA)']];
+  const cases = [['cyber lab 1', 'Cyber Lab 1'], ['exam department', 'Examination Department'], ['hod office', 'HOD Office - Cyber Defense & Operations'],
+    ['canteen', 'Cafeteria'], ['admin office', 'Administrative Office'], ['library', 'Library'], ['seminar hall', 'Seminar Hall'], ['strategic lab 301', 'Strategic Lab 301 (Advanced)']];
   for (const [q, expected] of cases) assert.strictEqual((await find(null, q))?.name, expected, q);
-  const lab = await find(null, 'computer lab 1');
+  const lab = await find(null, 'cyber lab 1');
   assert.strictEqual(lab.building, 'Main Block'); assert.strictEqual(lab.floor, 1); assert.strictEqual(lab.floor_label, '1st floor');
-  assert.deepStrictEqual((await search(null, 'computer lab')).map((p) => p.name).sort(), ['Computer Lab 1', 'Computer Lab 2']);
-  assert.deepStrictEqual((await search(null, 'bca classroom')).map((p) => p.name).sort(), ['Room 201 (BCA)', 'Room 202 (BCA)']);
+  assert.deepStrictEqual((await search(null, 'cyber lab')).map((p) => p.name).sort(), ['Cyber Lab 1', 'Cyber Lab 2']);
+  assert.deepStrictEqual((await search(null, 'range pod')).map((p) => p.name).sort(), ['Range Pod 201 (Foundational)', 'Range Pod 202 (Foundational)']);
   assert.deepStrictEqual(await search(null, 'helicopter pad'), []);
 });
 
@@ -85,10 +85,10 @@ test('empty search lists public places; filters by building and floor work', asy
   const mb = (await api(null, 'GET', '/api/campus/buildings')).json.buildings.find((b) => b.name === 'Main Block');
   const f1 = (await api(null, 'GET', `/api/campus/places?building=${mb.id}&floor=1`)).json.places;
   assert.deepStrictEqual(f1.map((p) => p.name).sort(), [
-    'AI & Robotics Lab',
-    'Computer Lab 1',
-    'Computer Lab 2',
-    'Data Science Lab',
+    'AI Security & Malware Lab',
+    'Cyber Lab 1',
+    'Cyber Lab 2',
+    'Digital Forensics Lab',
     'Examination Department',
     'IT Support Desk',
     'Restrooms - Main 1',
@@ -127,20 +127,20 @@ test('an invalid or expired token is just treated as a visitor', async () => {
 });
 
 // ------------------------------------------------------------------ routes
-test('route from the main gate to Computer Lab 1 has sensible step-by-step directions', async () => {
-  const lab = await find(null, 'computer lab 1');
+test('route from the main gate to Cyber Lab 1 has sensible step-by-step directions', async () => {
+  const lab = await find(null, 'cyber lab 1');
   const r = (await api(null, 'GET', `/api/campus/route?from=QR-GATE&to=${lab.id}`)).json;
   assert.ok(r.distance_m > 50 && r.minutes >= 1);
-  assert.strictEqual(r.path[0].name, 'Main Gate'); assert.strictEqual(r.path.at(-1).name, 'Computer Lab 1');
+  assert.strictEqual(r.path[0].name, 'Main Gate'); assert.strictEqual(r.path.at(-1).name, 'Cyber Lab 1');
   const text = r.steps.map((s) => s.text);
   assert.match(text[0], /^Start at Main Gate/);
   assert.ok(text.some((t) => /Walk outside from Main Gate to Main Block/.test(t)));
   assert.ok(text.some((t) => /Take the stairs from the ground floor to the 1st floor/.test(t)));
-  assert.match(text.at(-1), /arrived at Computer Lab 1 \(Main Block, 1st floor\)/);
+  assert.match(text.at(-1), /arrived at Cyber Lab 1 \(Main Block, 1st floor\)/);
 });
 
 test('step-free routes use the lift and never the stairs', async () => {
-  const lab = await find(null, 'computer lab 1');
+  const lab = await find(null, 'cyber lab 1');
   const normal = (await api(null, 'GET', `/api/campus/route?from=QR-GATE&to=${lab.id}`)).json;
   const free = (await api(null, 'GET', `/api/campus/route?from=QR-GATE&to=${lab.id}&accessible=true`)).json;
   assert.ok(normal.path.some((n) => n.type === 'stairs'));
@@ -150,11 +150,11 @@ test('step-free routes use the lift and never the stairs', async () => {
 });
 
 test('multi-floor and cross-building routes are described as one floor step / one outdoor step', async () => {
-  const r301 = await find(null, 'room 301');
+  const r301 = await find(null, 'strategic lab 301');
   const up = (await api(null, 'GET', `/api/campus/route?from=QR-GATE&to=${r301.id}`)).json;
   assert.strictEqual(up.steps.filter((s) => s.type === 'floor').length, 1);
   assert.match(up.steps.find((s) => s.type === 'floor').text, /from the ground floor to the 3rd floor/);
-  const lib = await find(null, 'library'), r201 = await find(null, 'room 201');
+  const lib = await find(null, 'library'), r201 = await find(null, 'range pod 201');
   const across = (await api(null, 'GET', `/api/campus/route?from=${lib.id}&to=${r201.id}`)).json;
   assert.ok(across.steps.some((s) => /Walk outside from Main Block to Academic Block/.test(s.text)));
 });
@@ -172,18 +172,18 @@ test('routing to the same place, QR starting points and bad input', async () => 
 });
 
 test('QR codes resolve to places; unknown or malformed codes are rejected', async () => {
-  const ok = await api(null, 'GET', '/api/campus/qr/QR-MB1-COMPUTER-LAB-1');
-  assert.strictEqual(ok.status, 200); assert.strictEqual(ok.json.place.name, 'Computer Lab 1');
+  const ok = await api(null, 'GET', '/api/campus/qr/QR-MB1-CYBER-LAB-1');
+  assert.strictEqual(ok.status, 200); assert.strictEqual(ok.json.place.name, 'Cyber Lab 1');
   assert.strictEqual((await api(null, 'GET', '/api/campus/qr/QR-DOES-NOT-EXIST')).status, 404);
   assert.strictEqual((await api(null, 'GET', '/api/campus/qr/not-a-code')).status, 400);
 });
 
 test('floor plans contain only that floor and valid corridors', async () => {
-  const lab = await find(null, 'computer lab 1');
+  const lab = await find(null, 'cyber lab 1');
   const r = await api(null, 'GET', `/api/campus/floor/${lab.building_id}/1`);
   assert.strictEqual(r.status, 200);
   const ids = new Set(r.json.nodes.map((n) => n.id));
-  assert.ok(r.json.nodes.every((n) => n.floor === 1) && r.json.nodes.some((n) => n.name === 'Computer Lab 1'));
+  assert.ok(r.json.nodes.every((n) => n.floor === 1) && r.json.nodes.some((n) => n.name === 'Cyber Lab 1'));
   assert.ok(r.json.edges.length > 0 && r.json.edges.every((e) => ids.has(e.a) && ids.has(e.b)));
   assert.strictEqual((await api(null, 'GET', `/api/campus/floor/${lab.building_id}/9`)).status, 404);
   assert.strictEqual((await api(null, 'GET', `/api/campus/floor/${lab.building_id}/99`)).status, 400);
@@ -216,20 +216,20 @@ test('shortest path: picks the shorter way, honours step-free and restricted rul
 
 // ------------------------------------------------------------------ chatbot
 test('chatbot answers "where is" from the map data and offers a map link', async () => {
-  const r = await ask('student1@uni.test', 'Where is Computer Lab 1?');
+  const r = await ask('student1@uni.test', 'Where is Cyber Lab 1?');
   const p = calls.answer[0];
   assert.strictEqual(p.kind, 'public_records');
-  assert.deepStrictEqual(p.data.best_match, { name: 'Computer Lab 1', type: 'room', building: 'Main Block', floor: '1st floor' });
-  assert.ok(p.data.route_from_main_gate.steps.at(-1).includes('Computer Lab 1'));
+  assert.deepStrictEqual(p.data.best_match, { name: 'Cyber Lab 1', type: 'room', building: 'Main Block', floor: '1st floor' });
+  assert.ok(p.data.route_from_main_gate.steps.at(-1).includes('Cyber Lab 1'));
   assert.ok(!('_ui' in p.data));                                    // the AI never sees app-only fields
   assert.ok(r.ui.map.to);
-  assert.strictEqual((await api(null, 'GET', `/api/campus/qr/QR-MB1-COMPUTER-LAB-1`)).json.place.id, r.ui.map.to);
+  assert.strictEqual((await api(null, 'GET', `/api/campus/qr/QR-MB1-CYBER-LAB-1`)).json.place.id, r.ui.map.to);
 });
 
 test('chatbot finds places from loose wording and reports ambiguity honestly', async () => {
   await ask('student1@uni.test', 'Where is the exam department?');
   assert.strictEqual(calls.answer[0].data.best_match.name, 'Examination Department');
-  await ask('student1@uni.test', 'Where is the computer lab?');
+  await ask('student1@uni.test', 'Where is the cyber lab?');
   assert.strictEqual(calls.answer[0].data.ambiguous, true);
   assert.strictEqual(calls.answer[0].data.other_possible_matches.length, 1);
 });
@@ -247,15 +247,15 @@ test('chatbot does not reveal or invent places', async () => {
 });
 
 test('chatbot gives directions between two places, defaults to the main gate, and supports step-free routes', async () => {
-  const r = await ask('student1@uni.test', 'How do I get from the library to Room 201 (BCA)?');
+  const r = await ask('student1@uni.test', 'How do I get from the library to Range Pod 201 (Foundational)?');
   const d = calls.answer[0].data;
   assert.strictEqual(d.assumed_start_is_main_gate, false);
-  assert.strictEqual(d.start.name, 'Library'); assert.strictEqual(d.destination.name, 'Room 201 (BCA)');
+  assert.strictEqual(d.start.name, 'Library'); assert.strictEqual(d.destination.name, 'Range Pod 201 (Foundational)');
   assert.ok(d.steps.some((s) => /outside from Main Block to Academic Block/.test(s)));
   assert.ok(r.ui.map.from && r.ui.map.to);
   await ask('student1@uni.test', 'Directions to the cafeteria');
   assert.strictEqual(calls.answer[0].data.assumed_start_is_main_gate, true);
-  await ask('student1@uni.test', 'wheelchair route to computer lab 1');
+  await ask('student1@uni.test', 'wheelchair route to cyber lab 1');
   assert.strictEqual(calls.answer[0].data.step_free_route, true);
   assert.ok(!calls.answer[0].data.steps.some((s) => /stairs from/.test(s)) && calls.answer[0].data.steps.some((s) => /lift/.test(s)));
 });

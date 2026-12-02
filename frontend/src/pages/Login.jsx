@@ -5,16 +5,14 @@ import {
   Compass,
   ArrowRight,
   ShieldCheck,
-  User,
   AlertCircle,
-  CheckCircle2,
 } from '../components/Icons.jsx';
 
 const DEMO_PERSONAS = [
-  { name: 'Riya Patel', role: 'Student', email: 'student1@uni.test', desc: 'BCA · Semester 4' },
-  { name: 'Aman Singh', role: 'Student', email: 'student2@uni.test', desc: 'BCA · Semester 4' },
-  { name: 'Prof. Rahul Verma', role: 'Teacher', email: 'teacher@uni.test', desc: 'Computer Science Faculty' },
-  { name: 'Dr. Meera Sharma', role: 'HOD', email: 'hod@uni.test', desc: 'Head of Computer Science' },
+  { name: 'Riya Patel', role: 'Student', email: 'student1@uni.test', desc: 'Foundational Track · Sem 4' },
+  { name: 'Aman Singh', role: 'Student', email: 'student2@uni.test', desc: 'Foundational Track · Sem 4' },
+  { name: 'Prof. Rahul Verma', role: 'Teacher', email: 'teacher@uni.test', desc: 'Cyber Defense & Operations' },
+  { name: 'Dr. Meera Sharma', role: 'HOD', email: 'hod@uni.test', desc: 'Head of Cyber Defense & Ops' },
   { name: 'Maya Chen', role: 'Applicant', email: 'applicant@uni.test', desc: 'Prospective Student · Apply' },
   { name: 'System Admin', role: 'Admin', email: 'admin@uni.test', desc: 'Full System Control' },
 ];
@@ -53,203 +51,290 @@ export default function Login({ onLoggedIn, onMap }) {
   }
 
   const roleBadgeColor = {
-    Student: 'bg-blue-50 text-blue-700 border-blue-200',
-    Teacher: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    HOD: 'bg-purple-50 text-purple-700 border-purple-200',
-    Applicant: 'bg-amber-50 text-amber-800 border-amber-200',
-    Admin: 'bg-rose-50 text-rose-700 border-rose-200',
+    Student: 'bg-[#fff1f3] text-[#641421] border-[#bd8d94]/50',
+    Teacher: 'bg-[#f8f6f3] text-[#171415] border-[#D5C9C4]',
+    HOD: 'bg-[#641421] text-white border-[#641421]',
+    Applicant: 'bg-amber-50 text-amber-900 border-amber-200',
+    Admin: 'bg-[#171415] text-white border-[#171415]',
   };
 
   return (
-    <div className="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-slate-50">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        {/* Brand Icon & Heading */}
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-600 text-white shadow-sm mb-4">
-          <GraduationCap className="w-7 h-7" />
+    <div className="min-h-full flex flex-col bg-white text-[#171415]">
+      {/* Slim Burgundy Announcement Strip */}
+      <div className="bg-[#641421] text-[#F3E2E6] text-[11px] font-medium px-4 py-2">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#E58C9E] animate-pulse shrink-0" />
+            <span>Academic Session 2026–27 · Verified Academic Records, Admissions &amp; Campus Wayfinding</span>
+          </div>
+          <span className="hidden sm:inline text-[#FFD1DA] tracking-wider uppercase text-[10px] font-semibold">
+            Zero-Trust RBAC Portal
+          </span>
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          University Smart Assistant
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Institutional AI Portal, Academic Records & Campus Navigation
-        </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-        <div className="bg-white py-8 px-6 sm:px-8 shadow-sm border border-slate-200 rounded-2xl">
-          {/* Segmented Auth Toggle */}
-          <div className="flex p-1 bg-slate-100 rounded-xl mb-6">
-            <button
-              type="button"
-              onClick={() => { setMode('login'); setError(''); }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                mode === 'login'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('register'); setError(''); }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                mode === 'register'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              New Applicant
-            </button>
-          </div>
-
-          <form onSubmit={submit} className="space-y-4">
-            {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="name">
-                  Full Legal Name
-                </label>
-                <input
-                  id="name"
-                  type="text"
-                  required
-                  minLength={2}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Maya Chen"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 transition-all"
-                />
-              </div>
-            )}
-
+      {/* Main White Navigation Bar */}
+      <header className="bg-white border-b border-[#ECE5E2] sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-sm bg-[#641421] text-white flex items-center justify-center shadow-2xs">
+              <GraduationCap className="w-5 h-5" />
+            </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="email">
-                Institutional Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@uni.test"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 transition-all"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-medium text-slate-700" htmlFor="password">
-                  Password
-                </label>
-                {mode === 'register' && (
-                  <span className="text-[11px] text-slate-400">Min. 8 characters</span>
-                )}
+              <div className="font-editorial font-semibold text-base text-[#171415] tracking-tight leading-tight">
+                University Smart Assistant
               </div>
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={mode === 'register' ? 8 : 1}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 transition-all"
-              />
-            </div>
-
-            {error && (
-              <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-800">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{error}</span>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#681522]">
+                Institutional Portal
               </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full inline-flex justify-center items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 py-2.5 text-sm font-semibold text-white shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 transition-all"
-            >
-              {busy ? (
-                <span className="inline-flex items-center gap-2">
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Authenticating…
-                </span>
-              ) : mode === 'login' ? (
-                <>
-                  Sign in
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              ) : (
-                'Create applicant account'
-              )}
-            </button>
-          </form>
-
-          {/* Divider */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-white px-3 text-slate-400 font-medium">Or explore publicly</span>
             </div>
           </div>
 
-          {/* Campus Map Direct Action */}
           <button
             type="button"
             onClick={onMap}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100/80 py-2 text-xs font-semibold text-slate-700 transition-all"
+            className="inline-flex items-center gap-2 rounded-sm border border-[#641421] bg-[#FAF8F6] hover:bg-[#171415] hover:border-[#171415] hover:text-white text-[#641421] px-4 py-2 text-[11px] font-bold uppercase tracking-[0.1em] transition-all cursor-pointer"
           >
-            <Compass className="w-4 h-4 text-indigo-600" />
-            Interactive Campus Map (No sign-in required)
+            <Compass className="w-3.5 h-3.5" />
+            <span>Campus Map</span>
           </button>
         </div>
+      </header>
 
-        {/* Demo Personas Card */}
-        <div className="mt-6 bg-white/70 border border-slate-200/80 rounded-2xl p-4 shadow-2xs backdrop-blur-xs">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
-              Quick Test Personas
-            </div>
-            <span className="text-[11px] text-slate-400">Password: Password@123</span>
-          </div>
+      {/* Soft Blush Hero Band + Sign-In Card */}
+      <main className="flex-1 bg-[#fff1f3] border-b border-[#ECE5E2]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14 grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Editorial Intro */}
+          <div className="lg:col-span-6 space-y-6 pt-2">
+            <span className="sec-eyebrow">Academic &amp; Institutional AI</span>
 
-          <p className="text-[11px] text-slate-500 mb-3">
-            Select an institutional profile to automatically populate credentials:
-          </p>
+            <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.12] text-[#171415]">
+              Empowering students &amp; faculty with{' '}
+              <span className="text-[#8B1738] font-editorial italic font-semibold">verified</span>{' '}
+              university intelligence.
+            </h1>
 
-          <div className="grid grid-cols-1 gap-1.5">
-            {DEMO_PERSONAS.map((p) => (
-              <button
-                key={p.email}
-                type="button"
-                onClick={() => pickPersona(p)}
-                className="group flex items-center justify-between p-2 rounded-xl border border-slate-100 hover:border-indigo-200 hover:bg-indigo-50/40 text-left transition-all"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-slate-100 group-hover:bg-white text-slate-600 flex items-center justify-center text-xs font-bold shrink-0">
-                    {p.name.charAt(0)}
+            <p className="text-sm sm:text-base text-[#686868] leading-relaxed max-w-xl">
+              Access role-scoped attendance, exam schedules, grading &amp; syllabus management, approved policy documents, online admissions, and turn-by-turn campus navigation in one unified portal.
+            </p>
+
+            {/* Outlined Institutional Highlights (SecCouncil signature stroke numbers) */}
+            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#E5DDD9]">
+              {[
+                { num: '06', label: 'Role Portals' },
+                { num: '100%', label: 'Scoped Access' },
+                { num: '24/7', label: 'Campus Guide' },
+              ].map((stat) => (
+                <div key={stat.label}>
+                  <div
+                    className="text-2xl sm:text-3xl font-bold tracking-tight text-transparent select-none"
+                    style={{ WebkitTextStroke: '1.3px #641421' }}
+                  >
+                    {stat.num}
                   </div>
-                  <div className="truncate">
-                    <div className="text-xs font-medium text-slate-900 truncate">{p.name}</div>
-                    <div className="text-[10px] text-slate-400">{p.desc}</div>
+                  <div className="text-[11px] font-semibold text-[#681522] uppercase tracking-wider mt-0.5">
+                    {stat.label}
                   </div>
                 </div>
-                <span className={`text-[10px] font-medium px-2 py-0.5 rounded-md border shrink-0 ${roleBadgeColor[p.role]}`}>
-                  {p.role}
+              ))}
+            </div>
+
+            {/* Quick Test Personas on Desktop */}
+            <div className="bg-[#f8f6f3] border border-[#E5DDD9] rounded-2xl p-5 space-y-3 shadow-[0_12px_36px_rgba(100,20,33,0.06)]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#681522]">
+                  <ShieldCheck className="w-4 h-4 text-[#641421]" />
+                  <span>Quick Test Personas</span>
+                </div>
+                <span className="text-[11px] font-mono text-[#686868] bg-white px-2 py-0.5 border border-[#E5DDD9] rounded">
+                  Password@123
                 </span>
+              </div>
+              <p className="text-xs text-[#686868]">
+                Select an institutional profile below to populate login credentials:
+              </p>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {DEMO_PERSONAS.map((p) => (
+                  <button
+                    key={p.email}
+                    type="button"
+                    onClick={() => pickPersona(p)}
+                    className="group flex items-center justify-between p-2.5 rounded-xl border border-[#E5DDD9] bg-white hover:border-[#641421] hover:bg-[#fff1f3]/60 text-left transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-[#f8f6f3] group-hover:bg-[#641421] group-hover:text-white text-[#641421] flex items-center justify-center text-xs font-bold shrink-0 transition-colors">
+                        {p.name.charAt(0)}
+                      </div>
+                      <div className="truncate">
+                        <div className="text-xs font-semibold text-[#171415] truncate">{p.name}</div>
+                        <div className="text-[10px] text-[#686868] truncate">{p.desc}</div>
+                      </div>
+                    </div>
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${roleBadgeColor[p.role]}`}>
+                      {p.role}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Elevated Sign-In Card */}
+          <div className="lg:col-span-6 lg:pl-4">
+            <div className="bg-white border border-[#E5DDD9] rounded-3xl p-6 sm:p-8 shadow-[0_20px_60px_rgba(0,0,0,0.1)]">
+              <div className="mb-6">
+                <span className="sec-eyebrow mb-2">Portal Access</span>
+                <h2 className="text-2xl font-semibold text-[#171415] tracking-tight">
+                  {mode === 'login' ? 'Sign in to your account' : 'Create an applicant account'}
+                </h2>
+                <p className="text-xs text-[#686868] mt-1">
+                  {mode === 'login'
+                    ? 'Enter your institutional email and password to continue.'
+                    : 'Prospective students can register to apply online and track admission decisions.'}
+                </p>
+              </div>
+
+              {/* Segmented Auth Toggle */}
+              <div className="flex p-1 bg-[#f8f6f3] border border-[#E5DDD9] rounded-xl mb-6">
+                <button
+                  type="button"
+                  onClick={() => { setMode('login'); setError(''); }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                    mode === 'login'
+                      ? 'bg-[#641421] text-white shadow-xs'
+                      : 'text-[#686868] hover:text-[#171415]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMode('register'); setError(''); }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                    mode === 'register'
+                      ? 'bg-[#641421] text-white shadow-xs'
+                      : 'text-[#686868] hover:text-[#171415]'
+                  }`}
+                >
+                  New Applicant
+                </button>
+              </div>
+
+              <form onSubmit={submit} className="space-y-4">
+                {mode === 'register' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171415] mb-1.5" htmlFor="name">
+                      Full Legal Name
+                    </label>
+                    <input
+                      id="name"
+                      type="text"
+                      required
+                      minLength={2}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Maya Chen"
+                      className="w-full rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] focus:bg-white px-3.5 py-2.5 text-sm text-[#171415] placeholder:text-[#888888] focus:outline-none focus:border-[#8B1738] focus:ring-2 focus:ring-[#641421]/10 transition-all"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#171415] mb-1.5" htmlFor="email">
+                    Institutional Email
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@uni.test"
+                    className="w-full rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] focus:bg-white px-3.5 py-2.5 text-sm text-[#171415] placeholder:text-[#888888] focus:outline-none focus:border-[#8B1738] focus:ring-2 focus:ring-[#641421]/10 transition-all"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center mb-1.5">
+                    <label className="block text-xs font-semibold text-[#171415]" htmlFor="password">
+                      Password
+                    </label>
+                    {mode === 'register' && (
+                      <span className="text-[11px] text-[#686868]">Min. 8 characters</span>
+                    )}
+                  </div>
+                  <input
+                    id="password"
+                    type="password"
+                    required
+                    minLength={mode === 'register' ? 8 : 1}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] focus:bg-white px-3.5 py-2.5 text-sm text-[#171415] placeholder:text-[#888888] focus:outline-none focus:border-[#8B1738] focus:ring-2 focus:ring-[#641421]/10 transition-all"
+                  />
+                </div>
+
+                {error && (
+                  <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="btn-shutter w-full inline-flex justify-center items-center gap-2 rounded-xl py-3 text-xs font-bold uppercase tracking-[0.1em] shadow-xs disabled:opacity-60 cursor-pointer"
+                >
+                  {busy ? (
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Authenticating…
+                    </span>
+                  ) : mode === 'login' ? (
+                    <>
+                      <span>Sign In to Portal</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <span>Create Applicant Account</span>
+                  )}
+                </button>
+              </form>
+
+              <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-[#ECE5E2]" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-white px-3 text-[#686868] font-medium">Or explore publicly</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onMap}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] hover:bg-[#fff1f3] hover:border-[#641421] py-2.5 text-xs font-semibold text-[#171415] transition-all cursor-pointer"
+              >
+                <Compass className="w-4 h-4 text-[#641421]" />
+                <span>Interactive Campus Map (No sign-in required)</span>
               </button>
-            ))}
+            </div>
           </div>
         </div>
+      </main>
 
-        <div className="mt-6 text-center text-[11px] text-slate-400">
-          Protected by role-scoped access control & zero-trust verification.
+      {/* Burgundy Footer + Signature Magenta Strip */}
+      <footer className="bg-[#641421] text-[#eee5e3]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
+          <span className="text-[#FFD1DA] font-medium">
+            Protected by role-scoped access control &amp; zero-trust verification.
+          </span>
+          <span className="text-[#F3E2E6]">University Smart Assistant · Academic AI &amp; Wayfinding</span>
         </div>
-      </div>
+        <div className="h-1.5 bg-[#ED1F80]" />
+      </footer>
     </div>
   );
 }

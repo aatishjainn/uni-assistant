@@ -262,13 +262,13 @@ test('the classifier can hand complex requests to the agent; plain requests neve
 test('teacher in agent mode can look up a student in their own subjects, but is blocked from staff snooping', async () => {
   // Teacher asking about an enrolled student reaches the planner and runs teacher_student_record
   script = (p, n) => n === 1
-    ? calls(['teacher_student_record', { student: 'Riya Patel', subject_code: 'BCA401' }])
-    : final(`Riya Patel has ${p.observations[0].result.subject_attendance[0].percentage}% attendance and ${p.observations[0].result.subject_exam_marks.find((m) => m.marks_obtained !== null).marks_obtained} marks in BCA401.`);
-  const r = await run('teacher@uni.test', "What is Riya Patel's attendance and marks in BCA401?");
+    ? calls(['teacher_student_record', { student: 'Riya Patel', subject_code: 'FND401' }])
+    : final(`Riya Patel has ${p.observations[0].result.subject_attendance[0].percentage}% attendance and ${p.observations[0].result.subject_exam_marks.find((m) => m.marks_obtained !== null).marks_obtained} marks in FND401.`);
+  const r = await run('teacher@uni.test', "What is Riya Patel's attendance and marks in FND401?");
   assert.strictEqual(r.status, 200);
   assert.match(r.json.answer, /Riya Patel has 90% attendance/);
   assert.strictEqual(obsOf(1)[0].ok, true);
-  assert.ok(!JSON.stringify(obsOf(1)[0].result).includes('BCA403'));
+  assert.ok(!JSON.stringify(obsOf(1)[0].result).includes('FND403'));
 
   // Teacher asking about another staff member is blocked before planner runs
   plans.length = 0;

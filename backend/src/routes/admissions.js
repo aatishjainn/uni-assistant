@@ -16,15 +16,16 @@ router.get('/courses', asyncHandler(async (req, res) => {
   const today = time.nowInTz(config.tz).date;
   const { rows } = await db.query(
     `SELECT a.id AS admission_id, c.id AS course_id, c.course_name, c.duration_years,
-            d.department_name, a.eligibility,
+            d.department_name, a.track_name, a.duration_format, a.eligibility,
             to_char(a.application_deadline, 'YYYY-MM-DD') AS application_deadline,
-            a.fee_amount, a.required_documents, a.scholarship_info, a.contact_info
+            a.fee_amount, a.installment_info, a.required_documents, a.application_url,
+            a.scholarship_info, a.contact_info, a.included_features, a.payment_options
        FROM admissions a
        JOIN courses c ON c.id = a.course_id
        JOIN departments d ON d.id = c.department_id
       WHERE a.status = 'approved'
         AND (a.application_deadline IS NULL OR a.application_deadline >= $1::date)
-      ORDER BY c.course_name`,
+      ORDER BY a.fee_amount ASC NULLS LAST, c.course_name`,
     [today]
   );
   res.json({ courses: rows });
@@ -33,7 +34,7 @@ router.get('/courses', asyncHandler(async (req, res) => {
 // Applicant-only endpoints
 router.get('/my-applications', authenticate, requireRole('applicant'), asyncHandler(async (req, res) => {
   const { rows } = await db.query(
-    `SELECT app.id, app.application_number, app.course_id, c.course_name, d.department_name,
+    `SELECT app.id, app.application_number, app.course_id, c.course_name, a.track_name, d.department_name,
             app.full_name, app.email, app.phone,
             to_char(app.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
             app.gender, app.address, app.previous_qualification, app.previous_institution,
@@ -47,6 +48,7 @@ router.get('/my-applications', authenticate, requireRole('applicant'), asyncHand
        FROM admission_applications app
        JOIN courses c ON c.id = app.course_id
        JOIN departments d ON d.id = c.department_id
+       LEFT JOIN admissions a ON a.course_id = app.course_id
       WHERE app.applicant_user_id = $1
       ORDER BY app.created_at DESC`,
     [req.user.id]
@@ -93,7 +95,7 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
 
   // Verify course is open for admission
   const admRes = await db.query(
-    `SELECT a.id, a.status,
+    `SELECT a.id, a.status, a.track_name,
             to_char(a.application_deadline, 'YYYY-MM-DD') AS application_deadline,
             c.course_name
        FROM admissions a
@@ -102,11 +104,12 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
     [f.course_id]
   );
   const adm = admRes.rows[0];
+  const programLabel = adm?.track_name || adm?.course_name || 'the selected track';
   if (!adm || adm.status !== 'approved') {
-    return bad(res, 'Admissions are not currently open for the selected course');
+    return bad(res, 'Admissions are not currently open for the selected track');
   }
   if (adm.application_deadline && adm.application_deadline < today) {
-    return bad(res, `The application deadline for ${adm.course_name} has passed`);
+    return bad(res, `The application deadline for ${programLabel} has passed`);
   }
 
   // Prevent duplicate active applications for the same course
@@ -117,7 +120,7 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
     [req.user.id, f.course_id]
   );
   if (dupRes.rowCount) {
-    return res.status(409).json({ error: `You already have an active application for ${adm.course_name}` });
+    return res.status(409).json({ error: `You already have an active application for ${programLabel}` });
   }
 
   const year = today.slice(0, 4);
@@ -159,7 +162,7 @@ router.post('/apply', authenticate, requireRole('applicant'), asyncHandler(async
     course_name: adm.course_name,
   });
 
-  res.status(201).json({ application: { ...rows[0], course_name: adm.course_name } });
+  res.status(201).json({ application: { ...rows[0], course_name: adm.course_name, track_name: adm.track_name } });
 }));
 
 module.exports = router;

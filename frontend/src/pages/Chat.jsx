@@ -46,7 +46,7 @@ const getRoleWelcome = (role) => {
             icon: BookOpen,
             prompts: [
               { label: 'Weekly Attendance Status', query: 'Which of my subjects are missing weekly attendance this week?' },
-              { label: 'Campus Directions', query: 'Where is Computer Lab 1 and how do I get there from the main gate?' },
+              { label: 'Campus Directions', query: 'Where is Cyber Lab 1 and how do I get there from the main gate?' },
             ],
           },
         ],
@@ -130,8 +130,8 @@ const getRoleWelcome = (role) => {
             category: 'Study & Explanations',
             icon: BookOpen,
             prompts: [
-              { label: 'Explain Database Normalization', query: 'Explain 1NF, 2NF and 3NF with a simple practical example.' },
-              { label: 'Generate 10 Practice MCQs', query: 'Generate 10 multiple-choice questions on Database Management Systems.' },
+              { label: 'Explain CIA Triad & Zero Trust', query: 'Explain the CIA Triad and Zero Trust security principles with a simple practical example.' },
+              { label: 'Generate 10 Practice MCQs', query: 'Generate 10 multiple-choice questions on Cybersecurity & Network Defense.' },
             ],
           },
           {
@@ -139,7 +139,7 @@ const getRoleWelcome = (role) => {
             icon: Calendar,
             prompts: [
               { label: 'Attendance & Next Class', query: 'What is my current attendance percentage and where is my next class?' },
-              { label: 'Campus Directions', query: 'Where is Computer Lab 1 and how do I get there from the main gate?' },
+              { label: 'Campus Directions', query: 'Where is Cyber Lab 1 and how do I get there from the main gate?' },
             ],
           },
         ],
@@ -309,13 +309,13 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
   }
 
   const roleBadgeStyle = {
-    student: 'bg-blue-900/60 text-blue-200 border-blue-800',
-    teacher: 'bg-emerald-900/60 text-emerald-200 border-emerald-800',
-    hod: 'bg-purple-900/60 text-purple-200 border-purple-800',
-    admin: 'bg-rose-900/60 text-rose-200 border-rose-800',
-    applicant: 'bg-amber-900/60 text-amber-200 border-amber-800',
-    visitor: 'bg-slate-800 text-slate-300 border-slate-700',
-  }[user.role] || 'bg-slate-800 text-slate-300 border-slate-700';
+    student: 'bg-[#fff1f3]/15 text-[#FFD1DA] border-white/25',
+    teacher: 'bg-white/15 text-white border-white/30',
+    hod: 'bg-[#ED1F80]/25 text-[#FFD1DA] border-[#FFD1DA]/40',
+    admin: 'bg-[#171415]/60 text-white border-white/25',
+    applicant: 'bg-amber-400/20 text-amber-100 border-amber-300/30',
+    visitor: 'bg-white/10 text-[#F3E2E6] border-white/20',
+  }[user.role] || 'bg-white/10 text-[#F3E2E6] border-white/20';
 
   const rolePortal =
     user.role === 'admin' && onAdmin
@@ -326,10 +326,10 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           onClick: onAdmin,
           icon: ShieldCheck,
           badge: pendingApplicationsCount,
-          headerClass: 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800',
-          sideClass: 'bg-rose-500/10 border-rose-500/25 hover:bg-rose-500/20 text-white',
-          sideIconClass: 'text-rose-400',
-          badgeClass: 'bg-rose-500 text-white',
+          headerClass: 'border-[#641421] bg-[#fff1f3] hover:bg-[#641421] text-[#641421] hover:text-white',
+          sideClass: 'bg-white/10 border-white/20 hover:bg-white/20 text-white',
+          sideIconClass: 'text-[#FFD1DA]',
+          badgeClass: 'bg-[#ED1F80] text-white',
         }
       : user.role === 'hod' && onHod
       ? {
@@ -339,23 +339,23 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           onClick: onHod,
           icon: Building2,
           badge: hodPendingCount,
-          headerClass: 'border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-800',
-          sideClass: 'bg-purple-500/10 border-purple-500/25 hover:bg-purple-500/20 text-white',
-          sideIconClass: 'text-purple-400',
-          badgeClass: 'bg-purple-500 text-white',
+          headerClass: 'border-[#641421] bg-[#fff1f3] hover:bg-[#641421] text-[#641421] hover:text-white',
+          sideClass: 'bg-white/10 border-white/20 hover:bg-white/20 text-white',
+          sideIconClass: 'text-[#FFD1DA]',
+          badgeClass: 'bg-[#ED1F80] text-white',
         }
       : user.role === 'teacher' && onTeacher
       ? {
           label: 'Teacher Portal',
           shortLabel: 'Teacher Portal',
-          sub: 'Grading tasks, attendance & schedule',
+          sub: 'Grading, syllabus, attendance & schedule',
           onClick: () => onTeacher('Grading'),
           icon: GraduationCap,
           badge: pendingGradingCount + Math.max(missingAttendanceCount, unreadTeacherNotifCount),
-          headerClass: 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800',
-          sideClass: 'bg-emerald-500/10 border-emerald-500/25 hover:bg-emerald-500/20 text-white',
-          sideIconClass: 'text-emerald-400',
-          badgeClass: 'bg-amber-500 text-slate-950',
+          headerClass: 'border-[#641421] bg-[#fff1f3] hover:bg-[#641421] text-[#641421] hover:text-white',
+          sideClass: 'bg-white/10 border-white/20 hover:bg-white/20 text-white',
+          sideIconClass: 'text-[#FFD1DA]',
+          badgeClass: 'bg-[#FFD1DA] text-[#641421]',
         }
       : user.role === 'applicant' && onApplicant
       ? {
@@ -365,36 +365,37 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           onClick: () => onApplicant(unseenDecisionsCount > 0 ? 'Status' : 'Apply'),
           icon: FileText,
           badge: unseenDecisionsCount,
-          headerClass: 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900',
-          sideClass: 'bg-amber-500/10 border-amber-500/25 hover:bg-amber-500/20 text-white',
-          sideIconClass: 'text-amber-400',
-          badgeClass: 'bg-amber-500 text-slate-950',
+          headerClass: 'border-[#641421] bg-[#fff1f3] hover:bg-[#641421] text-[#641421] hover:text-white',
+          sideClass: 'bg-white/10 border-white/20 hover:bg-white/20 text-white',
+          sideIconClass: 'text-[#FFD1DA]',
+          badgeClass: 'bg-[#FFD1DA] text-[#641421]',
         }
       : null;
 
   return (
-    <div className="h-full flex bg-slate-50 overflow-hidden">
-      {/* Sidebar Navigation */}
+    <div className="h-full flex bg-[#FAF8F6] overflow-hidden">
+      {/* Burgundy Institutional Sidebar */}
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-30 w-72 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800/80 transition-transform duration-200 ease-in-out ${
+        className={`fixed md:static inset-y-0 left-0 z-30 w-72 bg-[#641421] text-[#F3E2E6] flex flex-col border-r border-[#4B0E18] transition-transform duration-200 ease-in-out ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         } md:translate-x-0`}
       >
+        <div className="h-1 bg-[#ED1F80] shrink-0" />
         {/* Brand & New Chat */}
-        <div className="p-4 border-b border-slate-800/60">
+        <div className="p-4 border-b border-white/15">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold">
+              <div className="w-8 h-8 rounded-sm bg-white text-[#641421] flex items-center justify-center font-bold shadow-2xs">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-white tracking-tight leading-none">University Smart Assistant</div>
-                <div className="text-[10px] text-slate-400 font-medium tracking-wide">Institutional Portal</div>
+                <div className="font-editorial text-xs font-bold text-white tracking-tight leading-none">University Smart Assistant</div>
+                <div className="text-[10px] text-[#FFD1DA] font-semibold uppercase tracking-[0.12em] mt-0.5">Institutional Portal</div>
               </div>
             </div>
             <button
               onClick={() => setSidebarOpen(false)}
-              className="md:hidden text-slate-400 hover:text-white p-1"
+              className="md:hidden text-[#FFD1DA] hover:text-white p-1"
             >
               <X className="w-4 h-4" />
             </button>
@@ -402,16 +403,16 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
 
           <button
             onClick={newChat}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 py-2.5 px-3 text-xs font-semibold text-white transition-all shadow-xs"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 py-2.5 px-3 text-xs font-semibold text-white transition-all shadow-xs cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-indigo-400" />
+            <Plus className="w-4 h-4 text-[#FFD1DA]" />
             <span>New Conversation</span>
           </button>
         </div>
 
         {/* Workspace Portals (always visible above chat history) */}
-        <div className="p-3 border-b border-slate-800/60 space-y-1.5">
-          <div className="px-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+        <div className="p-3 border-b border-white/15 space-y-1.5">
+          <div className="px-1.5 text-[10px] font-semibold tracking-[0.14em] text-[#FFD1DA] uppercase">
             Portals
           </div>
 
@@ -427,7 +428,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                   <PortalIcon className={`w-4 h-4 shrink-0 ${rolePortal.sideIconClass}`} />
                   <span className="min-w-0">
                     <span className="block text-xs font-semibold truncate">{rolePortal.label}</span>
-                    <span className="block text-[10px] text-slate-400 truncate">{rolePortal.sub}</span>
+                    <span className="block text-[10px] text-[#F3E2E6]/75 truncate">{rolePortal.sub}</span>
                   </span>
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
@@ -436,7 +437,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                       {rolePortal.badge}
                     </span>
                   )}
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <ChevronRight className="w-3.5 h-3.5 text-[#FFD1DA]" />
                 </span>
               </button>
             );
@@ -445,26 +446,26 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
           <button
             type="button"
             onClick={() => { setSidebarOpen(false); onMap(); }}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900/60 hover:bg-slate-800/80 text-slate-200 hover:text-white transition-all text-left cursor-pointer"
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 text-[#F3E2E6] hover:text-white transition-all text-left cursor-pointer"
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <Compass className="w-4 h-4 text-indigo-400 shrink-0" />
+              <Compass className="w-4 h-4 text-[#FFD1DA] shrink-0" />
               <span className="min-w-0">
-                <span className="block text-xs font-semibold truncate">Campus Map & Wayfinding</span>
-                <span className="block text-[10px] text-slate-400 truncate">Buildings, floor plans & routes</span>
+                <span className="block text-xs font-semibold truncate">Campus Map &amp; Wayfinding</span>
+                <span className="block text-[10px] text-[#F3E2E6]/75 truncate">Buildings, floor plans &amp; routes</span>
               </span>
             </span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-[#FFD1DA]/80 shrink-0" />
           </button>
         </div>
 
         {/* Conversation List */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Recent Conversations">
-          <div className="px-2 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+          <div className="px-2 py-1 text-[10px] font-semibold tracking-[0.14em] text-[#FFD1DA] uppercase">
             Conversations
           </div>
           {sessions.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-slate-400">
+            <div className="px-3 py-6 text-center text-xs text-[#F3E2E6]/70">
               No previous chats found.
             </div>
           ) : (
@@ -478,18 +479,20 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                   tabIndex={0}
                   className={`group flex items-center justify-between px-3 py-2 rounded-xl text-xs cursor-pointer transition-colors ${
                     active
-                      ? 'bg-slate-800/90 text-white font-medium border border-slate-700/60'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                      ? 'bg-white text-[#641421] font-semibold shadow-xs'
+                      : 'text-[#F3E2E6]/85 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1 mr-1">
-                    <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-400' : 'text-slate-400'}`} />
+                    <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#641421]' : 'text-[#FFD1DA]/80'}`} />
                     <span className="truncate">{s.session_title || 'Untitled Session'}</span>
                   </div>
                   <button
                     onClick={(e) => removeSession(e, s.id)}
                     aria-label="Delete conversation"
-                    className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-400 rounded transition-opacity"
+                    className={`opacity-0 group-hover:opacity-100 p-1 rounded transition-opacity ${
+                      active ? 'hover:text-rose-600' : 'hover:text-[#FFD1DA]'
+                    }`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -500,11 +503,11 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
         </nav>
 
         {/* User Profile & Sign Out */}
-        <div className="p-3 border-t border-slate-800/80 bg-slate-950/60 space-y-2 text-xs">
-          <div className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-slate-900/70 border border-slate-800/60">
+        <div className="p-3 border-t border-white/15 bg-[#4B0E18]/65 space-y-2 text-xs">
+          <div className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-white/10 border border-white/15">
             <div className="min-w-0 mr-2">
               <div className="font-semibold text-white truncate text-[11.5px]">{user.full_name}</div>
-              <div className="text-[10.5px] text-slate-400 truncate">{user.email}</div>
+              <div className="text-[10.5px] text-[#FFD1DA]/85 truncate">{user.email}</div>
             </div>
             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border capitalize ${roleBadgeStyle}`}>
               {user.role}
@@ -513,7 +516,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
 
           <button
             onClick={onLogout}
-            className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-900/50 transition-colors text-left cursor-pointer"
+            className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-[#F3E2E6]/85 hover:text-white hover:bg-white/10 transition-colors text-left cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign out</span>
@@ -523,7 +526,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
 
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-20 md:hidden"
+          className="fixed inset-0 bg-[#171415]/60 backdrop-blur-xs z-20 md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -531,18 +534,18 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
       {/* Main Chat Workspace */}
       <main className="flex-1 flex flex-col min-w-0 bg-white">
         {/* Top Header Bar */}
-        <header className="h-14 border-b border-slate-200/80 px-4 md:px-6 flex items-center justify-between gap-3 bg-white/90 backdrop-blur-md sticky top-0 z-10">
+        <header className="h-14 border-b border-[#ECE5E2] px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-10">
           <div className="flex items-center gap-3 min-w-0">
             <button
-              className="md:hidden text-slate-600 hover:text-slate-900 p-1 rounded-lg"
+              className="md:hidden text-[#641421] hover:text-[#171415] p-1 rounded-lg"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open sidebar"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <h1 className="font-semibold text-slate-900 text-sm tracking-tight truncate">
+              <span className="w-2 h-2 rounded-full bg-[#ED1F80] animate-pulse" />
+              <h1 className="font-semibold text-[#171415] text-sm tracking-tight truncate">
                 University Smart Assistant
               </h1>
             </div>
@@ -574,9 +577,9 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
               type="button"
               onClick={() => onMap()}
               title="Open Campus Map & Wayfinding"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-indigo-700 px-2.5 py-1.5 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] hover:bg-[#fff1f3] hover:border-[#641421] text-[#171415] hover:text-[#641421] px-2.5 py-1.5 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
             >
-              <Compass className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <Compass className="w-3.5 h-3.5 text-[#641421] shrink-0" />
               <span className="hidden md:inline">Campus Map</span>
             </button>
 
@@ -585,30 +588,30 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
               onClick={() => setAgent(!agent)}
               aria-pressed={agent}
               title="Agent Mode: The assistant autonomously plans, searches records, checks classrooms and validates facts before answering."
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all shadow-2xs ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all shadow-2xs cursor-pointer ${
                 agent
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-emerald-600/20'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-[#641421] text-white border-[#641421]'
+                  : 'bg-[#FAF8F6] border-[#D5C9C4] text-[#686868] hover:bg-[#fff1f3] hover:text-[#641421]'
               }`}
             >
               <Bot className="w-3.5 h-3.5" />
               <span>Agent Mode</span>
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  agent ? 'bg-white' : 'bg-slate-300'
+                  agent ? 'bg-[#FFD1DA]' : 'bg-[#D5C9C4]'
                 }`}
               />
             </button>
 
             {/* Explanation Detail Switcher */}
-            <div className="hidden sm:flex p-0.5 rounded-xl border border-slate-200 bg-slate-100/80 text-xs font-medium">
+            <div className="hidden sm:flex p-0.5 rounded-xl border border-[#E5DDD9] bg-[#f8f6f3] text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setMode('simple')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                   mode === 'simple'
-                    ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'bg-white text-[#641421] shadow-2xs font-semibold'
+                    : 'text-[#686868] hover:text-[#171415]'
                 }`}
               >
                 Concise
@@ -616,10 +619,10 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
               <button
                 type="button"
                 onClick={() => setMode('detailed')}
-                className={`px-2.5 py-1 rounded-lg transition-all ${
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                   mode === 'detailed'
-                    ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-900'
+                    ? 'bg-white text-[#641421] shadow-2xs font-semibold'
+                    : 'text-[#686868] hover:text-[#171415]'
                 }`}
               >
                 In-Depth
@@ -629,12 +632,12 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
         </header>
 
         {/* Message Stream */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8">
+        <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 bg-[#FAF8F6]/50">
           <div className="max-w-3xl mx-auto space-y-6">
             {user.role === 'teacher' && pendingGradingCount > 0 && onTeacher && (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 text-xs text-emerald-950">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="rounded-2xl border border-[#E5DDD9] bg-[#fff1f3] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 text-xs text-[#171415]">
+                  <CheckCircle2 className="w-4 h-4 text-[#641421] shrink-0" />
                   <span>
                     You have <strong>{pendingGradingCount}</strong> assigned {pendingGradingCount === 1 ? 'examination' : 'examinations'} waiting for student marks entry.
                   </span>
@@ -642,7 +645,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                 <button
                   type="button"
                   onClick={() => onTeacher('Grading')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 shadow-2xs transition-all self-start sm:self-auto shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#641421] hover:bg-[#171415] text-white text-xs font-semibold px-3 py-1.5 shadow-2xs transition-all self-start sm:self-auto shrink-0 cursor-pointer"
                 >
                   <span>Open Grading Portal</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -651,7 +654,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
             )}
 
             {user.role === 'teacher' && missingAttendanceCount > 0 && onTeacher && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 text-xs text-rose-950">
                   <Calendar className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>
@@ -661,7 +664,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                 <button
                   type="button"
                   onClick={() => onTeacher('Attendance')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3 py-1.5 shadow-2xs transition-all self-start sm:self-auto shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-[#171415] text-white text-xs font-semibold px-3 py-1.5 shadow-2xs transition-all self-start sm:self-auto shrink-0 cursor-pointer"
                 >
                   <span>Upload Attendance CSV</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -670,9 +673,9 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
             )}
 
             {user.role === 'applicant' && onApplicant && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 text-xs text-amber-950">
-                  <FileText className="w-4 h-4 text-amber-600 shrink-0" />
+              <div className="rounded-2xl border border-[#E5DDD9] bg-[#fff1f3] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 text-xs text-[#171415]">
+                  <FileText className="w-4 h-4 text-[#641421] shrink-0" />
                   <span>
                     {myApplicationsCount > 0
                       ? `You have ${myApplicationsCount} admission ${myApplicationsCount === 1 ? 'application' : 'applications'} on file. Track status or apply for another course.`
@@ -684,7 +687,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                     <button
                       type="button"
                       onClick={() => onApplicant('Status')}
-                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 text-xs font-semibold px-3 py-1.5 transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#641421] bg-white hover:bg-[#f8f6f3] text-[#641421] text-xs font-semibold px-3 py-1.5 transition-all cursor-pointer"
                     >
                       Track Status
                     </button>
@@ -692,7 +695,7 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                   <button
                     type="button"
                     onClick={() => onApplicant('Apply')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 shadow-2xs transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#641421] hover:bg-[#171415] text-white text-xs font-semibold px-3 py-1.5 shadow-2xs transition-all cursor-pointer"
                   >
                     <span>Admission Form</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -705,36 +708,39 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
               const welcome = getRoleWelcome(user.role);
               return (
               <div className="pt-8 pb-4 text-center">
-                <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 mb-3 shadow-2xs">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#fff1f3] border border-[#E5DDD9] text-[#641421] mb-3 shadow-2xs">
                   <Sparkles className="w-6 h-6" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-900 tracking-tight mb-1">
-                  Welcome, {user.full_name.split(' ')[0]}
+                <div>
+                  <span className="sec-eyebrow mb-2">Smart Academic Assistant</span>
+                </div>
+                <h2 className="text-2xl font-semibold text-[#171415] tracking-tight mb-1.5">
+                  Welcome, <span className="text-[#8B1738]">{user.full_name.split(' ')[0]}</span>
                 </h2>
-                <p className="text-xs text-slate-500 max-w-md mx-auto mb-8">
+                <p className="text-xs text-[#686868] max-w-md mx-auto mb-8 leading-relaxed">
                   {welcome.subtitle}
                 </p>
 
                 {/* Categorized Suggestions */}
-                <div className="grid sm:grid-cols-2 gap-3 text-left">
+                <div className="grid sm:grid-cols-2 gap-4 text-left">
                   {welcome.categories.map((cat, idx) => (
                     <div key={idx} className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1">
-                        <cat.icon className="w-3.5 h-3.5 text-indigo-500" />
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#681522] uppercase tracking-[0.1em] px-1">
+                        <cat.icon className="w-3.5 h-3.5 text-[#641421]" />
                         <span>{cat.category}</span>
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {cat.prompts.map((p, pIdx) => (
                           <button
                             key={pIdx}
                             onClick={() => send(p.query)}
-                            className="w-full text-left p-3 rounded-xl border border-slate-200/90 bg-white hover:border-indigo-300 hover:bg-indigo-50/20 shadow-2xs transition-all group"
+                            className="w-full text-left p-3.5 rounded-xl border border-[#E5DDD9] bg-white hover:border-[#641421] hover:bg-[#fff1f3]/60 shadow-2xs transition-all group cursor-pointer"
                           >
-                            <div className="flex items-center justify-between text-xs font-semibold text-slate-800 group-hover:text-indigo-600 mb-0.5">
+                            <div className="flex items-center justify-between text-xs font-semibold text-[#171415] group-hover:text-[#641421] mb-0.5">
                               <span>{p.label}</span>
-                              <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-indigo-500 transition-transform group-hover:translate-x-0.5" />
+                              <ChevronRight className="w-3.5 h-3.5 text-[#bd8d94] group-hover:text-[#641421] transition-transform group-hover:translate-x-0.5" />
                             </div>
-                            <div className="text-[11px] text-slate-500 line-clamp-1">
+                            <div className="text-[11px] text-[#686868] line-clamp-1">
                               {p.query}
                             </div>
                           </button>
@@ -772,21 +778,21 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
         </div>
 
         {/* Input Bar */}
-        <div className="border-t border-slate-200/80 bg-white p-3 md:p-4">
+        <div className="border-t border-[#ECE5E2] bg-white p-3 md:p-4">
           <div className="max-w-3xl mx-auto">
             {error && (
               <div
                 role="alert"
-                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2 text-xs text-rose-800"
+                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800"
               >
                 <span>{error}</span>
-                <button onClick={() => setError('')} className="font-bold text-rose-600">
+                <button onClick={() => setError('')} className="font-bold text-rose-600 cursor-pointer">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
-            <div className="relative flex items-end gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/50 p-1.5 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/10 focus-within:bg-white transition-all shadow-2xs">
+            <div className="relative flex items-end gap-2 rounded-2xl border border-[#D5C9C4] bg-[#f8f6f3] p-1.5 focus-within:border-[#8B1738] focus-within:ring-2 focus-within:ring-[#641421]/10 focus-within:bg-white transition-all shadow-2xs">
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -794,22 +800,22 @@ export default function Chat({ user, onLogout, onAdmin, onHod, onTeacher, onAppl
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
                 maxLength={4000}
-                placeholder="Ask about attendance, next classroom, exams, admissions or study concepts…"
-                className="flex-1 resize-none bg-transparent px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none max-h-36 leading-relaxed"
+                placeholder="Ask about attendance, next classroom, exams, syllabus, admissions or study concepts…"
+                className="flex-1 resize-none bg-transparent px-3 py-2 text-sm text-[#171415] placeholder:text-[#888888] focus:outline-none max-h-36 leading-relaxed"
               />
               <button
                 onClick={() => send()}
                 disabled={loading || !input.trim()}
                 aria-label="Send message"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white shrink-0 shadow-xs transition-all"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#641421] hover:bg-[#171415] disabled:opacity-40 text-white shrink-0 shadow-xs transition-all cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center justify-between mt-2 px-1 text-[11px] text-slate-400">
+            <div className="flex items-center justify-between mt-2 px-1 text-[11px] text-[#686868]">
               <span>
-                Press <kbd className="px-1 py-0.5 rounded border border-slate-200 bg-slate-100 font-mono text-[10px]">Enter</kbd> to send, <kbd className="px-1 py-0.5 rounded border border-slate-200 bg-slate-100 font-mono text-[10px]">Shift+Enter</kbd> for newline
+                Press <kbd className="px-1 py-0.5 rounded border border-[#E5DDD9] bg-[#f8f6f3] font-mono text-[10px]">Enter</kbd> to send, <kbd className="px-1 py-0.5 rounded border border-[#E5DDD9] bg-[#f8f6f3] font-mono text-[10px]">Shift+Enter</kbd> for newline
               </span>
               <span className="hidden sm:inline">
                 {agent ? 'Agent loop enabled (ReAct planner)' : 'Standard RAG & direct routing'}

@@ -60,11 +60,11 @@ const TABS = CATEGORIES.flatMap((c) => c.tabs);
 const DOC_TYPES = ['syllabus', 'notice', 'policy', 'admission', 'calendar', 'faq', 'handbook', 'other'];
 
 const fieldStyle =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 transition-all';
+  'w-full rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] focus:bg-white px-3 py-2 text-xs text-[#171415] placeholder:text-[#888888] focus:outline-none focus:border-[#8B1738] focus:ring-2 focus:ring-[#641421]/10 transition-all';
 const btnPrimary =
-  'inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 shadow-2xs disabled:opacity-50 transition-all';
+  'inline-flex items-center gap-1.5 rounded-xl bg-[#641421] hover:bg-[#171415] text-white text-xs font-semibold px-3.5 py-2 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 const btnSecondary =
-  'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all';
+  'inline-flex items-center gap-1.5 rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] hover:bg-[#fff1f3] hover:border-[#641421] text-[#171415] text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 const btnDanger =
   'inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/50 hover:bg-rose-100 text-rose-700 text-xs font-semibold px-3 py-1.5 transition-all';
 
@@ -1093,7 +1093,7 @@ function CoursesTab() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold text-slate-700">Subject Code</label>
-                <input type="text" required value={subjectForm.subject_code} onChange={(e) => setSubjectForm({ ...subjectForm, subject_code: e.target.value })} placeholder="e.g. BCA401" className={fieldStyle} />
+                <input type="text" required value={subjectForm.subject_code} onChange={(e) => setSubjectForm({ ...subjectForm, subject_code: e.target.value })} placeholder="e.g. FND401" className={fieldStyle} />
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-slate-700">Semester</label>
@@ -1102,7 +1102,7 @@ function CoursesTab() {
             </div>
             <div>
               <label className="text-[11px] font-semibold text-slate-700">Subject Name</label>
-              <input type="text" required value={subjectForm.subject_name} onChange={(e) => setSubjectForm({ ...subjectForm, subject_name: e.target.value })} placeholder="e.g. Database Management Systems" className={fieldStyle} />
+              <input type="text" required value={subjectForm.subject_name} onChange={(e) => setSubjectForm({ ...subjectForm, subject_name: e.target.value })} placeholder="e.g. Cybersecurity & CIA Triad Foundations" className={fieldStyle} />
             </div>
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button type="button" onClick={() => setShowSubjectForm(false)} className={btnSecondary}>Cancel</button>
@@ -1751,13 +1751,18 @@ function DocumentsTab() {
 // ------------------------------------------------------------------ Admissions Tab
 function AdmissionCard({ item, onSaved }) {
   const [f, setF] = useState(() => ({
+    track_name: item.track_name || '',
+    duration_format: item.duration_format || '',
     eligibility: item.eligibility || '',
     application_deadline: item.application_deadline || '',
     fee_amount: item.fee_amount ?? '',
+    installment_info: item.installment_info || '',
     required_documents: item.required_documents || '',
     application_url: item.application_url || '',
     contact_info: item.contact_info || '',
     scholarship_info: item.scholarship_info || '',
+    included_features: item.included_features || '',
+    payment_options: item.payment_options || '',
     status: item.status,
   }));
   const [msg, setMsg] = useState({ kind: 'ok', text: '' });
@@ -1783,8 +1788,15 @@ function AdmissionCard({ item, onSaved }) {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-bold text-slate-900">{item.course_name} Program</h3>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h3 className="text-base font-bold text-slate-900">{f.track_name || item.course_name}</h3>
+          {f.duration_format && (
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#fff1f3] text-[#641421] border border-[#bd8d94]/50">
+              {f.duration_format}
+            </span>
+          )}
+        </div>
         <span
           className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
             f.status === 'approved'
@@ -1799,6 +1811,20 @@ function AdmissionCard({ item, onSaved }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+            Pricing Track Tier
+          </label>
+          <input className={fieldStyle} placeholder="e.g. Foundational Track" value={f.track_name} onChange={set('track_name')} />
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+            Duration &amp; Format
+          </label>
+          <input className={fieldStyle} placeholder="e.g. 12 Weeks (Online / Hybrid)" value={f.duration_format} onChange={set('duration_format')} />
+        </div>
+
         <div className="sm:col-span-2">
           <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
             Eligibility Requirements
@@ -1815,9 +1841,16 @@ function AdmissionCard({ item, onSaved }) {
 
         <div>
           <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-            Tuition / Admission Fee (INR)
+            Total Tuition Fee (USD $)
           </label>
           <input type="number" min="0" className={fieldStyle} value={f.fee_amount} onChange={set('fee_amount')} />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+            Installment Plan
+          </label>
+          <input className={fieldStyle} placeholder="e.g. or $390 / month (4 installments)" value={f.installment_info} onChange={set('installment_info')} />
         </div>
 
         <div className="sm:col-span-2">
@@ -1848,7 +1881,21 @@ function AdmissionCard({ item, onSaved }) {
 
         <div className="sm:col-span-2">
           <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-            Scholarship Guidelines
+            Included Track Features (semicolon-separated)
+          </label>
+          <textarea rows={2} className={fieldStyle} value={f.included_features} onChange={set('included_features')} />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+            Payment Methods &amp; Invoicing
+          </label>
+          <textarea rows={2} className={fieldStyle} value={f.payment_options} onChange={set('payment_options')} />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+            Scholarship &amp; Financial Aid Guidelines
           </label>
           <textarea rows={2} className={fieldStyle} value={f.scholarship_info} onChange={set('scholarship_info')} />
         </div>
@@ -2092,7 +2139,7 @@ function AdmissionApplicationsTab({ onUpdated }) {
                     <div className="text-[11px] text-slate-500">{app.email} &middot; {app.phone}</div>
                   </td>
                   <td className="p-3">
-                    <div className="font-semibold text-slate-800">{app.course_name}</div>
+                    <div className="font-semibold text-slate-800">{app.track_name || app.course_name}</div>
                     <div className="text-[11px] text-slate-400">{app.department_name}</div>
                   </td>
                   <td className="p-3">
@@ -2152,7 +2199,7 @@ function AdmissionApplicationsTab({ onUpdated }) {
               <div>
                 <div className="text-[11px] font-mono font-bold text-indigo-600">{reviewing.application_number}</div>
                 <h3 className="font-bold text-sm text-slate-900">
-                  Review Application &mdash; {reviewing.full_name} ({reviewing.course_name})
+                  Review Application &mdash; {reviewing.full_name} ({reviewing.track_name || reviewing.course_name})
                 </h3>
               </div>
               <button type="button" onClick={() => setReviewing(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -2217,7 +2264,7 @@ function AdmissionApplicationsTab({ onUpdated }) {
                   className="rounded text-emerald-600 focus:ring-emerald-500"
                 />
                 <span>
-                  <strong>Enroll as Student immediately:</strong> promote account to Student role and enroll in {reviewing.course_name} Semester 1 subjects.
+                  <strong>Enroll as Student immediately:</strong> promote account to Student role and enroll in {reviewing.track_name || reviewing.course_name} Semester 1 subjects.
                 </span>
               </label>
             )}
@@ -2604,30 +2651,31 @@ export default function Admin({ onBack }) {
   }, [refreshPendingAppsCount]);
 
   return (
-    <div className="h-full flex flex-col bg-slate-50 overflow-hidden text-slate-800">
+    <div className="h-full flex flex-col bg-[#FAF8F6] overflow-hidden text-[#171415]">
+      <div className="h-1 bg-[#641421] shrink-0" />
       {/* Top Navbar */}
-      <header className="h-14 border-b border-slate-200/90 px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-20">
+      <header className="h-14 border-b border-[#ECE5E2] px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#686868] hover:text-[#641421] transition-colors p-1.5 rounded-lg hover:bg-[#fff1f3] cursor-pointer"
           >
             <span>&larr; Back to Chat</span>
           </button>
-          <div className="h-4 w-px bg-slate-200" />
+          <div className="h-4 w-px bg-[#E5DDD9]" />
           <div className="flex items-center gap-2">
-            <span className="p-1 rounded-md bg-indigo-100 text-indigo-700">
-              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+            <span className="p-1 rounded-sm bg-[#641421] text-white">
+              <ShieldCheck className="w-4 h-4" />
             </span>
-            <span className="font-semibold text-xs md:text-sm text-slate-900">
-              Admin Portal &middot; Institutional Administration Center
+            <span className="font-semibold text-xs md:text-sm text-[#171415]">
+              Admin Portal &middot; <span className="text-[#8B1738]">Institutional Administration Center</span>
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#fff1f3] text-[#641421] border border-[#bd8d94]/50">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#ED1F80] animate-pulse" />
             Admin Authorized
           </span>
         </div>
@@ -2636,10 +2684,10 @@ export default function Admin({ onBack }) {
       {/* Main Workspace Layout with Sidebar Tabs */}
       <div className="flex-1 flex overflow-hidden">
         {/* Navigation Sidebar */}
-        <aside className="w-64 border-r border-slate-200/80 bg-white p-3 space-y-4 shrink-0 overflow-y-auto hidden md:block">
+        <aside className="w-64 border-r border-[#ECE5E2] bg-white p-3 space-y-4 shrink-0 overflow-y-auto hidden md:block">
           {CATEGORIES.map((cat) => (
             <div key={cat.name} className="space-y-1">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <div className="px-3 py-1.5 text-[10px] font-bold text-[#681522] uppercase tracking-[0.12em]">
                 {cat.name}
               </div>
               {cat.tabs.map((t) => {
@@ -2651,16 +2699,16 @@ export default function Admin({ onBack }) {
                     onClick={() => setTab(t.id)}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
                       active
-                        ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-2xs border border-indigo-200/60'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        ? 'bg-[#641421] text-white font-semibold shadow-2xs'
+                        : 'text-[#686868] hover:text-[#641421] hover:bg-[#fff1f3]/70'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <Icon className={`w-4 h-4 ${active ? 'text-indigo-600' : 'text-slate-400'}`} />
+                      <Icon className={`w-4 h-4 ${active ? 'text-[#FFD1DA]' : 'text-[#888888]'}`} />
                       <span>{t.label}</span>
                     </div>
                     {t.id === 'Applications' && pendingAppsCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold leading-none">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#ED1F80] text-white text-[10px] font-bold leading-none">
                         {pendingAppsCount}
                       </span>
                     )}
@@ -2681,8 +2729,8 @@ export default function Admin({ onBack }) {
                 onClick={() => setTab(t.id)}
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                   tab === t.id
-                    ? 'bg-indigo-600 text-white font-semibold'
-                    : 'bg-white border border-slate-200 text-slate-700'
+                    ? 'bg-[#641421] text-white font-semibold'
+                    : 'bg-white border border-[#E5DDD9] text-[#171415]'
                 }`}
               >
                 {t.label}

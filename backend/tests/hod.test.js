@@ -89,21 +89,21 @@ test('unauthenticated visitor cannot access HOD routes -> 401', async () => {
 
 // ----------------------------------------------------------------
 // 2. THE KEY SECURITY TEST: Data Isolation between Departments
-//    Computer Science HOD must NEVER see Management data, and reverse.
+//    Cyber Defense & Operations HOD must NEVER see Cloud, AI & Governance data, and reverse.
 // ----------------------------------------------------------------
-test('SECURITY: CS HOD overview returns Computer Science, MG HOD returns Management', async () => {
+test('SECURITY: Cyber HOD overview returns Cyber Defense & Operations, Cloud HOD returns Cloud, AI & Governance', async () => {
   const cs = await api('hod@uni.test', 'GET', '/api/hod/overview');
   const mg = await api('hod2@uni.test', 'GET', '/api/hod/overview');
 
   assert.strictEqual(cs.status, 200);
   assert.strictEqual(mg.status, 200);
 
-  assert.strictEqual(cs.json.department.name, 'Computer Science');
-  assert.strictEqual(mg.json.department.name, 'Management');
+  assert.strictEqual(cs.json.department.name, 'Cyber Defense & Operations');
+  assert.strictEqual(mg.json.department.name, 'Cloud, AI & Governance');
   assert.notStrictEqual(cs.json.department.id, mg.json.department.id);
 });
 
-test('SECURITY: CS HOD faculty list contains only CS teachers, never Management teachers', async () => {
+test('SECURITY: Cyber HOD faculty list contains only Cyber Defense teachers, never Cloud/AI teachers', async () => {
   const cs = await api('hod@uni.test', 'GET', '/api/hod/faculty');
   const mg = await api('hod2@uni.test', 'GET', '/api/hod/faculty');
 
@@ -113,18 +113,18 @@ test('SECURITY: CS HOD faculty list contains only CS teachers, never Management 
   const csNames = cs.json.faculty.map((f) => f.full_name);
   const mgNames = mg.json.faculty.map((f) => f.full_name);
 
-  // CS faculty: Prof. Rahul Verma, Prof. Neha Gupta, Prof. Sanjay Rao
-  assert(csNames.includes('Prof. Rahul Verma'), 'CS HOD must see Prof. Rahul Verma');
-  assert(!csNames.includes('Prof. Pooja Jain'), 'CS HOD must NEVER see Management faculty Prof. Pooja Jain');
-  assert(!csNames.includes('Prof. Vikram Mehta'), 'CS HOD must NEVER see Management faculty Prof. Vikram Mehta');
+  // Cyber Defense faculty: Prof. Rahul Verma, Prof. Neha Gupta, Prof. Sanjay Rao
+  assert(csNames.includes('Prof. Rahul Verma'), 'Cyber HOD must see Prof. Rahul Verma');
+  assert(!csNames.includes('Prof. Pooja Jain'), 'Cyber HOD must NEVER see Cloud/AI faculty Prof. Pooja Jain');
+  assert(!csNames.includes('Prof. Vikram Mehta'), 'Cyber HOD must NEVER see Cloud/AI faculty Prof. Vikram Mehta');
 
-  // MG faculty: Prof. Pooja Jain, Prof. Vikram Mehta
-  assert(mgNames.includes('Prof. Pooja Jain'), 'Management HOD must see Prof. Pooja Jain');
-  assert(!mgNames.includes('Prof. Rahul Verma'), 'Management HOD must NEVER see CS faculty Prof. Rahul Verma');
-  assert(!mgNames.includes('Prof. Neha Gupta'), 'Management HOD must NEVER see CS faculty Prof. Neha Gupta');
+  // Cloud/AI faculty: Prof. Pooja Jain, Prof. Vikram Mehta
+  assert(mgNames.includes('Prof. Pooja Jain'), 'Cloud/AI HOD must see Prof. Pooja Jain');
+  assert(!mgNames.includes('Prof. Rahul Verma'), 'Cloud/AI HOD must NEVER see Cyber Defense faculty Prof. Rahul Verma');
+  assert(!mgNames.includes('Prof. Neha Gupta'), 'Cloud/AI HOD must NEVER see Cyber Defense faculty Prof. Neha Gupta');
 });
 
-test('SECURITY: CS HOD courses list contains BCA and MCA, never BBA', async () => {
+test('SECURITY: Cyber HOD courses list contains Foundational & Core Engineering Tracks, never Advanced & Strategic Track', async () => {
   const cs = await api('hod@uni.test', 'GET', '/api/hod/courses');
   const mg = await api('hod2@uni.test', 'GET', '/api/hod/courses');
 
@@ -134,16 +134,16 @@ test('SECURITY: CS HOD courses list contains BCA and MCA, never BBA', async () =
   const csCourses = cs.json.courses.map((c) => c.course_name);
   const mgCourses = mg.json.courses.map((c) => c.course_name);
 
-  assert(csCourses.includes('BCA'), 'CS courses must include BCA');
-  assert(csCourses.includes('MCA'), 'CS courses must include MCA');
-  assert(!csCourses.includes('BBA'), 'CS HOD must NEVER see Management course BBA');
+  assert(csCourses.includes('Foundational Track'), 'Cyber courses must include Foundational Track');
+  assert(csCourses.includes('Core Engineering Track'), 'Cyber courses must include Core Engineering Track');
+  assert(!csCourses.includes('Advanced & Strategic Track'), 'Cyber HOD must NEVER see Advanced & Strategic Track');
 
-  assert(mgCourses.includes('BBA'), 'Management courses must include BBA');
-  assert(!mgCourses.includes('BCA'), 'Management HOD must NEVER see CS course BCA');
-  assert(!mgCourses.includes('MCA'), 'Management HOD must NEVER see CS course MCA');
+  assert(mgCourses.includes('Advanced & Strategic Track'), 'Cloud/AI courses must include Advanced & Strategic Track');
+  assert(!mgCourses.includes('Foundational Track'), 'Cloud/AI HOD must NEVER see Foundational Track');
+  assert(!mgCourses.includes('Core Engineering Track'), 'Cloud/AI HOD must NEVER see Core Engineering Track');
 });
 
-test('SECURITY: CS HOD schedule and exams only contains CS subjects, never BBA subjects', async () => {
+test('SECURITY: Cyber HOD schedule and exams only contains FND/ENG subjects, never ADV subjects', async () => {
   const cs = await api('hod@uni.test', 'GET', '/api/hod/schedule-exams');
   const mg = await api('hod2@uni.test', 'GET', '/api/hod/schedule-exams');
 
@@ -153,11 +153,11 @@ test('SECURITY: CS HOD schedule and exams only contains CS subjects, never BBA s
   const csExamSubjects = cs.json.examinations.map((e) => e.subject_code);
   const mgExamSubjects = mg.json.examinations.map((e) => e.subject_code);
 
-  assert(csExamSubjects.some((c) => c.startsWith('BCA') || c.startsWith('MCA')));
-  assert(!csExamSubjects.some((c) => c.startsWith('BBA')), 'CS HOD must NEVER see BBA exams');
+  assert(csExamSubjects.some((c) => c.startsWith('FND') || c.startsWith('ENG')));
+  assert(!csExamSubjects.some((c) => c.startsWith('ADV')), 'Cyber HOD must NEVER see ADV exams');
 
-  assert(mgExamSubjects.some((c) => c.startsWith('BBA')));
-  assert(!mgExamSubjects.some((c) => c.startsWith('BCA') || c.startsWith('MCA')), 'MG HOD must NEVER see BCA/MCA exams');
+  assert(mgExamSubjects.some((c) => c.startsWith('ADV')));
+  assert(!mgExamSubjects.some((c) => c.startsWith('FND') || c.startsWith('ENG')), 'Cloud/AI HOD must NEVER see FND/ENG exams');
 });
 
 test('SECURITY: Department notices are strictly isolated between HODs', async () => {
@@ -170,8 +170,8 @@ test('SECURITY: Department notices are strictly isolated between HODs', async ()
   const csTitles = csNotices.json.notices.map((n) => n.title);
   const mgTitles = mgNotices.json.notices.map((n) => n.title);
 
-  assert(!csTitles.includes('Management Industry Conclave'), 'CS HOD must not see Management notices');
-  assert(!mgTitles.includes('CS Department Hackathon 2026'), 'MG HOD must not see CS notices');
+  assert(!csTitles.includes('Enterprise CISO & Cloud Governance Summit'), 'Cyber HOD must not see Cloud/AI notices');
+  assert(!mgTitles.includes('Cyber Defense CTF Hackathon 2026'), 'Cloud/AI HOD must not see Cyber Defense notices');
 });
 
 // ----------------------------------------------------------------
@@ -213,12 +213,12 @@ test('HOD pending activities reports exams without rooms and missing marks', asy
 test('HOD departmental report and CSV generation', async () => {
   const report = await api('hod@uni.test', 'GET', '/api/hod/report');
   assert.strictEqual(report.status, 200);
-  assert.strictEqual(report.json.overview.department.name, 'Computer Science');
+  assert.strictEqual(report.json.overview.department.name, 'Cyber Defense & Operations');
 
   const csv = await api('hod@uni.test', 'GET', '/api/hod/report/csv');
   assert.strictEqual(csv.status, 200);
   assert(typeof csv.json === 'string', 'CSV response must be string text');
-  assert(csv.json.includes('DEPARTMENT EXECUTIVE REPORT,Computer Science'));
+  assert(csv.json.includes('DEPARTMENT EXECUTIVE REPORT,Cyber Defense & Operations'));
   assert(csv.json.includes('--- FACULTY WORKLOAD ---'));
   assert(csv.json.includes('Prof. Rahul Verma'));
 });
@@ -290,7 +290,7 @@ test('Admin user management: list, create, and deactivate', async () => {
 
   // Get a department ID for creating a teacher
   const deptList = await api('admin@uni.test', 'GET', '/api/admin/departments');
-  const csDeptId = deptList.json.departments.find((d) => d.department_name === 'Computer Science').id;
+  const csDeptId = deptList.json.departments.find((d) => d.department_name === 'Cyber Defense & Operations').id;
 
   // Create new teacher
   const testEmail = `newteacher_${Date.now()}@uni.test`;
@@ -370,20 +370,20 @@ test('HOD assigns exam grading task to department faculty and assigned teacher g
   // Find CS subject BCA401 and CS teachers
   const coursesRes = await api('hod@uni.test', 'GET', '/api/hod/courses');
   assert.strictEqual(coursesRes.status, 200);
-  const bca401 = coursesRes.json.subjects.find((s) => s.subject_code === 'BCA401');
-  assert(bca401, 'BCA401 subject must exist');
+  const fnd401 = coursesRes.json.subjects.find((s) => s.subject_code === 'FND401');
+  assert(fnd401, 'FND401 subject must exist');
 
   const csFacultyRes = await api('hod@uni.test', 'GET', '/api/hod/faculty');
   const profRahul = csFacultyRes.json.faculty.find((f) => f.email === 'teacher@uni.test');
-  assert(profRahul, 'Prof. Rahul Verma must exist in CS faculty');
+  assert(profRahul, 'Prof. Rahul Verma must exist in Cyber Defense faculty');
 
   const mgFacultyRes = await api('hod2@uni.test', 'GET', '/api/hod/faculty');
   const profPooja = mgFacultyRes.json.faculty.find((f) => f.email === 'teacher4@uni.test');
-  assert(profPooja, 'Prof. Pooja Jain must exist in Management faculty');
+  assert(profPooja, 'Prof. Pooja Jain must exist in Cloud/AI faculty');
 
   // Create a synthetic past exam (so we don't mutate seeded pending exams)
   const createdExam = await api('hod@uni.test', 'POST', '/api/hod/examinations', {
-    subject_id: bca401.id,
+    subject_id: fnd401.id,
     exam_type: 'Unit Test 1',
     exam_date: '2026-11-20',
     start_time: '09:00',
@@ -461,12 +461,12 @@ test('HOD assigns exam grading task to department faculty and assigned teacher g
     assert(!pendingAfter.json.marks_not_entered.some((m) => m.id === examId), 'Fully graded exam must clear from HOD pending marks_not_entered');
 
     // 11. HOD can assign a subject to department faculty (and cross-dept faculty is rejected)
-    const crossSubjAssign = await api('hod@uni.test', 'POST', `/api/hod/subjects/${bca401.id}/assign-faculty`, {
+    const crossSubjAssign = await api('hod@uni.test', 'POST', `/api/hod/subjects/${fnd401.id}/assign-faculty`, {
       faculty_id: profPooja.id,
     });
     assert.strictEqual(crossSubjAssign.status, 400);
 
-    const sameSubjAssign = await api('hod@uni.test', 'POST', `/api/hod/subjects/${bca401.id}/assign-faculty`, {
+    const sameSubjAssign = await api('hod@uni.test', 'POST', `/api/hod/subjects/${fnd401.id}/assign-faculty`, {
       faculty_id: profRahul.id,
       academic_year: '2026-27',
     });
@@ -483,12 +483,12 @@ test('HOD assigns exam grading task to department faculty and assigned teacher g
 // ----------------------------------------------------------------
 test('Teacher uploads CSV of marks; missing marks prompt re-upload without saving, complete CSV saves all marks', async () => {
   const coursesRes = await api('hod@uni.test', 'GET', '/api/hod/courses');
-  const bca401 = coursesRes.json.subjects.find((s) => s.subject_code === 'BCA401');
+  const fnd401 = coursesRes.json.subjects.find((s) => s.subject_code === 'FND401');
   const csFacultyRes = await api('hod@uni.test', 'GET', '/api/hod/faculty');
   const profRahul = csFacultyRes.json.faculty.find((f) => f.email === 'teacher@uni.test');
 
   const createdExam = await api('hod@uni.test', 'POST', '/api/hod/examinations', {
-    subject_id: bca401.id,
+    subject_id: fnd401.id,
     exam_type: 'Unit Test 2',
     exam_date: '2026-11-21',
     start_time: '11:00',
@@ -565,30 +565,30 @@ test('Teacher uploads CSV of marks; missing marks prompt re-upload without savin
 // 11. Weekly Attendance Sheets: HOD Missing Alert & Teacher Blank CSV / P-A Upload
 // ----------------------------------------------------------------
 test('HOD pending detects Rahul Verma missing attendance for a class and teacher downloads/uploads weekly P/A CSV', async () => {
-  // Temporarily clear current week submission for BCA402 if already uploaded by user, and restore in finally
+  // Temporarily clear current week submission for FND402 if already uploaded by user, and restore in finally
   const { getCurrentWeekStart } = require('../src/services/time');
   const config = require('../src/config');
   const curWeek = getCurrentWeekStart(config.tz);
-  const bca402Row = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA402'")).rows[0];
-  const prevSub = (await db.query('SELECT * FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = $2::date', [bca402Row.id, curWeek])).rows[0] || null;
-  const prevAtt = (await db.query("SELECT student_id, to_char(class_date,'YYYY-MM-DD') AS class_date, status FROM attendance WHERE subject_id = $1 AND class_date BETWEEN $2::date AND ($2::date + 6)", [bca402Row.id, curWeek])).rows;
+  const fnd402Row = (await db.query("SELECT id FROM subjects WHERE subject_code = 'FND402'")).rows[0];
+  const prevSub = (await db.query('SELECT * FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = $2::date', [fnd402Row.id, curWeek])).rows[0] || null;
+  const prevAtt = (await db.query("SELECT student_id, to_char(class_date,'YYYY-MM-DD') AS class_date, status FROM attendance WHERE subject_id = $1 AND class_date BETWEEN $2::date AND ($2::date + 6)", [fnd402Row.id, curWeek])).rows;
 
-  await db.query('DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = $2::date', [bca402Row.id, curWeek]);
-  await db.query('DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN $2::date AND ($2::date + 6)', [bca402Row.id, curWeek]);
+  await db.query('DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = $2::date', [fnd402Row.id, curWeek]);
+  await db.query('DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN $2::date AND ($2::date + 6)', [fnd402Row.id, curWeek]);
 
   const testWeek = '2026-12-07';
   const nextWeek = '2026-12-14';
-  const bca402Id = bca402Row.id;
+  const fnd402Id = fnd402Row.id;
 
   try {
-    // 1. HOD pending flags Prof. Rahul Verma missing attendance for BCA402
+    // 1. HOD pending flags Prof. Rahul Verma missing attendance for FND402
     const pending = await api('hod@uni.test', 'GET', '/api/hod/pending');
     assert.strictEqual(pending.status, 200);
     assert(Array.isArray(pending.json.missing_attendance));
-    const rahulMissing = pending.json.missing_attendance.find((m) => m.subject_code === 'BCA402');
-    assert(rahulMissing, 'HOD pending must flag BCA402 missing weekly attendance');
+    const rahulMissing = pending.json.missing_attendance.find((m) => m.subject_code === 'FND402');
+    assert(rahulMissing, 'HOD pending must flag FND402 missing weekly attendance');
     assert.strictEqual(rahulMissing.faculty_name, 'Prof. Rahul Verma');
-    assert(!pending.json.missing_attendance.some((m) => m.subject_code === 'BCA401'), 'BCA401 should already be marked submitted for current week');
+    assert(!pending.json.missing_attendance.some((m) => m.subject_code === 'FND401'), 'FND401 should already be marked submitted for current week');
 
     // 2. HOD sends reminder -> goes to faculty_notifications (NOT notices)
     const remindRes = await api('hod@uni.test', 'POST', '/api/hod/attendance/remind', {
@@ -613,7 +613,7 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
     const createdNotif = rahulNotifs.json.notifications.find((n) => n.id === remindRes.json.notification_id);
     assert(createdNotif, 'Target teacher must see the HOD reminder in /api/faculty/me/notifications');
     assert.strictEqual(createdNotif.is_read, false);
-    assert.strictEqual(createdNotif.subject_code, 'BCA402');
+    assert.strictEqual(createdNotif.subject_code, 'FND402');
 
     const otherTeacherNotifs = await api('teacher2@uni.test', 'GET', '/api/faculty/me/notifications');
     assert.strictEqual(otherTeacherNotifs.status, 200);
@@ -639,26 +639,26 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
     // 3. Teacher gets fresh weekly sheets for testWeek and nextWeek
     const sheetsRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets?week=${testWeek}`);
     assert.strictEqual(sheetsRes.status, 200);
-    const bca402Sheet = sheetsRes.json.sheets.find((s) => s.subject_code === 'BCA402');
-    assert(bca402Sheet, 'Rahul Verma must see BCA402 in attendance sheets');
-    assert.strictEqual(bca402Sheet.is_submitted, false);
+    const fnd402Sheet = sheetsRes.json.sheets.find((s) => s.subject_code === 'FND402');
+    assert(fnd402Sheet, 'Rahul Verma must see FND402 in attendance sheets');
+    assert.strictEqual(fnd402Sheet.is_submitted, false);
 
     // 4. Download blank CSV for testWeek (scheduled Wed 2026-12-09 & Thu 2026-12-10)
-    const blankRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${bca402Id}/template?week=${testWeek}`);
+    const blankRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${fnd402Id}/template?week=${testWeek}`);
     assert.strictEqual(blankRes.status, 200);
     const blankLines = blankRes.json.trim().split(/\r?\n/);
     assert.strictEqual(blankLines[0], 'student_number,full_name,2026-12-09 (Wed),2026-12-10 (Thu)');
     assert(blankLines.length >= 2);
     assert(blankLines[1].endsWith(',,'), 'Blank weekly attendance CSV must leave date columns empty');
 
-    // Unassigned teacher cannot download or upload BCA402 attendance
-    const denied = await api('teacher2@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${bca402Id}/template?week=${testWeek}`);
+    // Unassigned teacher cannot download or upload FND402 attendance
+    const denied = await api('teacher2@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${fnd402Id}/template?week=${testWeek}`);
     assert.strictEqual(denied.status, 403);
 
     async function uploadAttendanceCsv(filename, csvContent) {
       const form = new FormData();
       form.append('file', new Blob([csvContent], { type: 'text/csv' }), filename);
-      const r = await fetch(`${BASE}/api/faculty/me/attendance-sheets/${bca402Id}/upload?week=${testWeek}`, {
+      const r = await fetch(`${BASE}/api/faculty/me/attendance-sheets/${fnd402Id}/upload?week=${testWeek}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await login('teacher@uni.test')}` },
         body: form,
@@ -690,30 +690,30 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
     assert.strictEqual(okUpload.json.records_count, studentLines.length * 2);
 
     // 7. Verify records endpoint returns present/absent statuses and testWeek is submitted while nextWeek is fresh
-    const recRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${bca402Id}/records?week=${testWeek}`);
+    const recRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${fnd402Id}/records?week=${testWeek}`);
     assert.strictEqual(recRes.status, 200);
     assert.strictEqual(recRes.json.students[0].statuses['2026-12-09'], 'present');
 
     const afterTestWeek = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets?week=${testWeek}`);
-    assert.strictEqual(afterTestWeek.json.sheets.find((s) => s.subject_code === 'BCA402').is_submitted, true);
+    assert.strictEqual(afterTestWeek.json.sheets.find((s) => s.subject_code === 'FND402').is_submitted, true);
 
     const afterNextWeek = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets?week=${nextWeek}`);
-    assert.strictEqual(afterNextWeek.json.sheets.find((s) => s.subject_code === 'BCA402').is_submitted, false);
+    assert.strictEqual(afterNextWeek.json.sheets.find((s) => s.subject_code === 'FND402').is_submitted, false);
 
     // Uploading testWeek attendance auto-marks the testWeek reminder notification as read & resolved
     const notifsAfterUpload = await api('teacher@uni.test', 'GET', '/api/faculty/me/notifications');
     assert.strictEqual(notifsAfterUpload.status, 200);
     const testWeekNotif = notifsAfterUpload.json.notifications.find(
-      (n) => n.subject_code === 'BCA402' && n.week_start === testWeek
+      (n) => n.subject_code === 'FND402' && n.week_start === testWeek
     );
     assert(testWeekNotif, 'testWeek reminder notification should exist');
     assert.strictEqual(testWeekNotif.is_read, true, 'Submitting attendance should auto-mark reminder as read');
     assert.strictEqual(testWeekNotif.is_resolved, true, 'Submitting attendance should mark reminder as resolved');
   } finally {
-    await db.query("DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN '2026-12-07'::date AND '2026-12-13'::date", [bca402Id]);
-    await db.query("DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = '2026-12-07'::date", [bca402Id]);
-    await db.query("DELETE FROM faculty_notifications WHERE subject_id = $1", [bca402Id]);
-    await db.query("DELETE FROM audit_logs WHERE action = 'hod_attendance_reminder' AND entity_id = $1", [bca402Id]);
+    await db.query("DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN '2026-12-07'::date AND '2026-12-13'::date", [fnd402Id]);
+    await db.query("DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = '2026-12-07'::date", [fnd402Id]);
+    await db.query("DELETE FROM faculty_notifications WHERE subject_id = $1", [fnd402Id]);
+    await db.query("DELETE FROM audit_logs WHERE action = 'hod_attendance_reminder' AND entity_id = $1", [fnd402Id]);
     if (prevSub) {
       await db.query(
         'INSERT INTO weekly_attendance_submissions (subject_id, faculty_id, week_start, submitted_at, submitted_by, days_recorded, records_count) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (subject_id, week_start) DO NOTHING',
@@ -723,7 +723,7 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
     for (const a of prevAtt) {
       await db.query(
         'INSERT INTO attendance (student_id, subject_id, class_date, status) VALUES ($1,$2,$3::date,$4) ON CONFLICT (student_id, subject_id, class_date) DO UPDATE SET status = EXCLUDED.status',
-        [a.student_id, bca402Id, a.class_date, a.status]
+        [a.student_id, fnd402Id, a.class_date, a.status]
       );
     }
   }
@@ -733,23 +733,23 @@ test('HOD pending detects Rahul Verma missing attendance for a class and teacher
 // 12. Unscheduled Subjects (No Weekly Timetable Slots) Pending Action
 // ----------------------------------------------------------------
 test('HOD pending reports subjects without timetable slots and schedules a clash-free slot', async () => {
-  const bca202 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA202'")).rows[0];
-  const prevSlots = (await db.query('SELECT * FROM timetables WHERE subject_id = $1', [bca202.id])).rows;
+  const fnd202 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'FND202'")).rows[0];
+  const prevSlots = (await db.query('SELECT * FROM timetables WHERE subject_id = $1', [fnd202.id])).rows;
   let createdSlotId = null;
 
-  await db.query('DELETE FROM timetables WHERE subject_id = $1', [bca202.id]);
+  await db.query('DELETE FROM timetables WHERE subject_id = $1', [fnd202.id]);
   try {
     const pending = await api('hod@uni.test', 'GET', '/api/hod/pending');
     assert.strictEqual(pending.status, 200);
-    const unscheduled = pending.json.unscheduled_subjects.find((u) => u.subject_code === 'BCA202');
-    assert(unscheduled, 'BCA202 must appear in pending unscheduled_subjects');
-    assert(unscheduled.faculty_id, 'BCA202 should surface its assigned faculty');
+    const unscheduled = pending.json.unscheduled_subjects.find((u) => u.subject_code === 'FND202');
+    assert(unscheduled, 'FND202 must appear in pending unscheduled_subjects');
+    assert(unscheduled.faculty_id, 'FND202 should surface its assigned faculty');
 
     const rooms = await api('hod@uni.test', 'GET', '/api/hod/classrooms');
     const room202 = rooms.json.find((r) => r.room_number.includes('202')) || rooms.json[0];
 
     // Pick a clash-free slot on Saturday (day_of_week = 6)
-    const scheduled = await api('hod@uni.test', 'POST', `/api/hod/subjects/${bca202.id}/timetable`, {
+    const scheduled = await api('hod@uni.test', 'POST', `/api/hod/subjects/${fnd202.id}/timetable`, {
       faculty_id: unscheduled.faculty_id,
       classroom_id: room202.id,
       day_of_week: 6,
@@ -760,7 +760,7 @@ test('HOD pending reports subjects without timetable slots and schedules a clash
     createdSlotId = scheduled.json.timetable.id;
 
     // Duplicate overlapping slot on Saturday 10:00-11:00 must be rejected as a clash -> 400
-    const clash = await api('hod@uni.test', 'POST', `/api/hod/subjects/${bca202.id}/timetable`, {
+    const clash = await api('hod@uni.test', 'POST', `/api/hod/subjects/${fnd202.id}/timetable`, {
       faculty_id: unscheduled.faculty_id,
       classroom_id: room202.id,
       day_of_week: 6,
@@ -770,12 +770,12 @@ test('HOD pending reports subjects without timetable slots and schedules a clash
     assert.strictEqual(clash.status, 400);
     assert(clash.json.error.toLowerCase().includes('clash'));
 
-    // Student batch clash: scheduling BCA202 (BCA Sem 2) on Tuesday 10:00-11:00 with a DIFFERENT teacher & room
-    // still clashes because BCA Sem 2 already has BCA201 on Tuesday 10:00-11:00
+    // Student batch clash: scheduling FND202 (Foundational Track Sem 2) on Tuesday 10:00-11:00 with a DIFFERENT teacher & room
+    // still clashes because Foundational Track Sem 2 already has FND201 on Tuesday 10:00-11:00
     const csFaculty = await api('hod@uni.test', 'GET', '/api/hod/faculty');
     const profRahul = csFaculty.json.faculty.find((f) => f.email === 'teacher@uni.test');
     const room201 = rooms.json.find((r) => r.room_number.includes('201')) || rooms.json[1];
-    const batchClash = await api('hod@uni.test', 'POST', `/api/hod/subjects/${bca202.id}/timetable`, {
+    const batchClash = await api('hod@uni.test', 'POST', `/api/hod/subjects/${fnd202.id}/timetable`, {
       faculty_id: profRahul.id,
       classroom_id: room201.id,
       day_of_week: 2,
@@ -786,7 +786,7 @@ test('HOD pending reports subjects without timetable slots and schedules a clash
     assert(batchClash.json.error.includes('Student batch conflict'));
 
     const pendingAfter = await api('hod@uni.test', 'GET', '/api/hod/pending');
-    assert(!pendingAfter.json.unscheduled_subjects.some((u) => u.subject_code === 'BCA202'), 'BCA202 must clear from unscheduled_subjects once scheduled');
+    assert(!pendingAfter.json.unscheduled_subjects.some((u) => u.subject_code === 'FND202'), 'FND202 must clear from unscheduled_subjects once scheduled');
   } finally {
     if (createdSlotId) await db.query('DELETE FROM timetables WHERE id = $1', [createdSlotId]);
     for (const s of prevSlots) {
@@ -805,8 +805,8 @@ test('Applicant submits admission application, reflects in Admin tab, and Admin 
   // 1. Public approved courses list
   const coursesRes = await api(null, 'GET', '/api/admissions/courses');
   assert.strictEqual(coursesRes.status, 200);
-  const bba = coursesRes.json.courses.find((c) => c.course_name === 'BBA');
-  assert(bba, 'BBA course must be open for admission');
+  const advTrack = coursesRes.json.courses.find((c) => c.course_name === 'Advanced & Strategic Track');
+  assert(advTrack, 'Advanced & Strategic Track must be open for admission');
 
   // 2. Register a fresh applicant and log in
   const testEmail = `app_test_${Date.now()}@uni.test`;
@@ -822,7 +822,7 @@ test('Applicant submits admission application, reflects in Admin tab, and Admin 
   try {
     // RBAC: student cannot apply; applicant cannot access admin admission-applications
     const studentApply = await api('student1@uni.test', 'POST', '/api/admissions/apply', {
-      course_id: bba.course_id,
+      course_id: advTrack.course_id,
       full_name: 'Riya',
       email: 'student1@uni.test',
       phone: '+91-9999999999',
@@ -841,7 +841,7 @@ test('Applicant submits admission application, reflects in Admin tab, and Admin 
 
     // 3. Applicant submits admission form
     const submitRes = await api(testEmail, 'POST', '/api/admissions/apply', {
-      course_id: bba.course_id,
+      course_id: advTrack.course_id,
       full_name: 'Arjun Applicant',
       email: testEmail,
       phone: '+91-9811122233',
@@ -863,7 +863,7 @@ test('Applicant submits admission application, reflects in Admin tab, and Admin 
 
     // Duplicate active application for same course -> 409
     const dupRes = await api(testEmail, 'POST', '/api/admissions/apply', {
-      course_id: bba.course_id,
+      course_id: advTrack.course_id,
       full_name: 'Arjun Applicant',
       email: testEmail,
       phone: '+91-9811122233',
@@ -946,13 +946,13 @@ test('High-priority regressions: HOD CSV header auth, student promotion guard, H
 
   const deptsRes = await api('admin@uni.test', 'GET', '/api/admin/departments');
   const coursesRes = await api('admin@uni.test', 'GET', '/api/admin/courses');
-  const csDept = deptsRes.json.departments.find((d) => d.department_name === 'Computer Science');
-  const mgDept = deptsRes.json.departments.find((d) => d.department_name === 'Management');
-  const bcaCourse = coursesRes.json.courses.find((c) => c.course_name === 'BCA');
+  const csDept = deptsRes.json.departments.find((d) => d.department_name === 'Cyber Defense & Operations');
+  const mgDept = deptsRes.json.departments.find((d) => d.department_name === 'Cloud, AI & Governance');
+  const fndCourse = coursesRes.json.courses.find((c) => c.course_name === 'Foundational Track');
   const origMgHod = mgDept.hod_user_id;
 
-  // Also test expired admission course filtering on BCA
-  const origBcaAdm = await db.query('SELECT id, application_deadline FROM admissions WHERE course_id = $1', [bcaCourse.id]);
+  // Also test expired admission course filtering on Foundational Track
+  const origFndAdm = await db.query('SELECT id, application_deadline FROM admissions WHERE course_id = $1', [fndCourse.id]);
 
   try {
     // Missing department_id/course_id when promoting to student -> 400
@@ -965,16 +965,16 @@ test('High-priority regressions: HOD CSV header auth, student promotion guard, H
     const okPromote = await api('admin@uni.test', 'PATCH', `/api/admin/users/${tempId}`, {
       role: 'student',
       department_id: csDept.id,
-      course_id: bcaCourse.id,
+      course_id: fndCourse.id,
       semester: 2,
     });
     assert.strictEqual(okPromote.status, 200);
     const sRow = await db.query('SELECT course_id, semester FROM students WHERE user_id = $1', [tempId]);
     assert.strictEqual(sRow.rowCount, 1);
-    assert.strictEqual(sRow.rows[0].course_id, bcaCourse.id);
+    assert.strictEqual(sRow.rows[0].course_id, fndCourse.id);
     assert.strictEqual(sRow.rows[0].semester, 2);
 
-    // Reassigning HOD to Management clears CS? Wait: promote temp user to HOD of CS, then move to MG -> only MG has tempId
+    // Reassigning HOD to Cloud, AI & Governance clears Cyber Defense -> only Cloud, AI & Governance has tempId
     const asHodCs = await api('admin@uni.test', 'PATCH', `/api/admin/users/${tempId}`, {
       role: 'hod',
       department_id: csDept.id,
@@ -990,17 +990,17 @@ test('High-priority regressions: HOD CSV header auth, student promotion guard, H
     assert.strictEqual(deptsWithTemp.rows[0].id, mgDept.id);
 
     // Expired admission deadline is filtered out of /api/admissions/courses
-    if (origBcaAdm.rowCount) {
-      await db.query("UPDATE admissions SET application_deadline = CURRENT_DATE - 2 WHERE id = $1", [origBcaAdm.rows[0].id]);
+    if (origFndAdm.rowCount) {
+      await db.query("UPDATE admissions SET application_deadline = CURRENT_DATE - 2 WHERE id = $1", [origFndAdm.rows[0].id]);
       const openCourses = await api(null, 'GET', '/api/admissions/courses');
       assert.strictEqual(openCourses.status, 200);
-      assert(!openCourses.json.courses.some((c) => c.course_id === bcaCourse.id));
+      assert(!openCourses.json.courses.some((c) => c.course_id === fndCourse.id));
     }
   } finally {
-    if (origBcaAdm.rowCount) {
+    if (origFndAdm.rowCount) {
       await db.query('UPDATE admissions SET application_deadline = $2 WHERE id = $1', [
-        origBcaAdm.rows[0].id,
-        origBcaAdm.rows[0].application_deadline,
+        origFndAdm.rows[0].id,
+        origFndAdm.rows[0].application_deadline,
       ]);
     }
     await db.query('UPDATE departments SET hod_user_id = $1 WHERE id = $2', [csDept.hod_user_id, csDept.id]);
@@ -1041,8 +1041,8 @@ test('Medium-priority chat routing: HOD unscheduled/missing-attendance, Teacher 
       'teacher_pending_tasks'
     );
     assert(teacherAllTasks.answer.includes('"total_pending_tasks":2'));
-    assert(teacherAllTasks.answer.includes('BCA401'));
-    assert(teacherAllTasks.answer.includes('BCA402'));
+    assert(teacherAllTasks.answer.includes('FND401'));
+    assert(teacherAllTasks.answer.includes('FND402'));
 
     // Teacher asking specifically about grading tasks and weekly attendance routes to specific tools
     const teacherGrade = await checkIntent(
@@ -1082,26 +1082,26 @@ test('Medium-priority chat routing: HOD unscheduled/missing-attendance, Teacher 
       'teacher_student_record'
     );
     assert(riyaRecord.answer.includes('Riya Patel'));
-    assert(riyaRecord.answer.includes('BCA401'));
-    assert(riyaRecord.answer.includes('BCA402'));
-    assert(!riyaRecord.answer.includes('BCA403'), 'Prof. Rahul Verma must NOT see BCA403 records taught by Prof. Neha Gupta');
+    assert(riyaRecord.answer.includes('FND401'));
+    assert(riyaRecord.answer.includes('FND402'));
+    assert(!riyaRecord.answer.includes('FND403'), 'Prof. Rahul Verma must NOT see FND403 records taught by Prof. Neha Gupta');
 
     // Out-of-scope subject explicitly requested for student -> found: false
     const outScopeSubj = await checkIntent(
       'teacher@uni.test',
-      "Show Riya Patel's attendance in BCA403",
+      "Show Riya Patel's attendance in FND403",
       'teacher_student_record'
     );
     assert(outScopeSubj.answer.includes('"found":false'));
 
-    // Student from another department (BBA) -> found: false, no student data leaked
+    // Student from another department (Advanced & Strategic Track) -> found: false, no student data leaked
     const outScopeStudent = await checkIntent(
       'teacher@uni.test',
       "What is Nikhil Saxena's marks?",
       'teacher_student_record'
     );
     assert(outScopeStudent.answer.includes('"found":false'));
-    assert(!outScopeStudent.answer.includes('BBA'));
+    assert(!outScopeStudent.answer.includes('Advanced & Strategic Track'));
 
     // Teacher asking about another teacher/staff member -> refused
     const otherStaff = await checkIntent(
@@ -1120,21 +1120,21 @@ test('Medium-priority chat routing: HOD unscheduled/missing-attendance, Teacher 
     if (studentSnoopingRes.json.sessionId) createdSessions.push(studentSnoopingRes.json.sessionId);
     assert(/only share your own records/i.test(studentSnoopingRes.json.answer));
 
-    // 6. HOD lookup: CS HOD can inspect CS student (Riya Patel) and CS faculty (Prof. Rahul Verma),
-    //    but NEVER Management student (Nikhil Saxena), Management faculty (Prof. Pooja Jain), or another HOD.
+    // 6. HOD lookup: Cyber HOD can inspect Cyber student (Riya Patel) and Cyber faculty (Prof. Rahul Verma),
+    //    but NEVER Cloud/AI student (Nikhil Saxena), Cloud/AI faculty (Prof. Pooja Jain), or another HOD.
     const hodRiya = await checkIntent('hod@uni.test', "Show Riya Patel's attendance and marks", 'hod_student_record');
     assert(hodRiya.answer.includes('Riya Patel'));
-    assert(hodRiya.answer.includes('BCA401'));
-    assert(hodRiya.answer.includes('BCA403'));
+    assert(hodRiya.answer.includes('FND401'));
+    assert(hodRiya.answer.includes('FND403'));
 
     const hodRahul = await checkIntent('hod@uni.test', "Show Prof. Rahul Verma's schedule and grading tasks", 'hod_faculty_detail');
     assert(hodRahul.answer.includes('Prof. Rahul Verma'));
     assert(hodRahul.answer.includes('timetable'));
-    assert(hodRahul.answer.includes('BCA402'));
+    assert(hodRahul.answer.includes('FND402'));
 
     const hodOutStudent = await checkIntent('hod@uni.test', "Check Nikhil Saxena's marks", 'hod_student_record');
     assert(hodOutStudent.answer.includes('"found":false'));
-    assert(!hodOutStudent.answer.includes('BBA'));
+    assert(!hodOutStudent.answer.includes('Advanced & Strategic Track'));
 
     const hodOutFaculty = await checkIntent('hod@uni.test', "Check Prof. Pooja Jain's schedule", 'hod_faculty_detail');
     assert(hodOutFaculty.answer.includes('"found":false'));
@@ -1180,13 +1180,13 @@ test('SECURITY: HOD students & faculty detail endpoints enforce strict departmen
 });
 
 test('FACULTY NOTIFICATIONS: HOD reminders stay out of notices, reach only target teacher, and resolve on upload', async () => {
-  const bca402Row = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA402'")).rows[0];
-  const bca402Id = bca402Row.id;
+  const fnd402Row = (await db.query("SELECT id FROM subjects WHERE subject_code = 'FND402'")).rows[0];
+  const fnd402Id = fnd402Row.id;
   const testWeek = '2026-12-21';
 
   try {
     const remind = await api('hod@uni.test', 'POST', '/api/hod/attendance/remind', {
-      subject_id: bca402Id,
+      subject_id: fnd402Id,
       week_start: testWeek,
     });
     assert.strictEqual(remind.status, 200);
@@ -1223,7 +1223,7 @@ test('FACULTY NOTIFICATIONS: HOD reminders stay out of notices, reach only targe
     assert.strictEqual((await api('student1@uni.test', 'GET', '/api/faculty/me/notifications')).status, 403);
 
     // Uploading attendance CSV for testWeek auto-marks the reminder as read & resolved
-    const blankRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${bca402Id}/template?week=${testWeek}`);
+    const blankRes = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-sheets/${fnd402Id}/template?week=${testWeek}`);
     assert.strictEqual(blankRes.status, 200);
     const lines = blankRes.json.trim().split(/\r?\n/);
     const filledCsv = [
@@ -1232,7 +1232,7 @@ test('FACULTY NOTIFICATIONS: HOD reminders stay out of notices, reach only targe
     ].join('\n');
     const form = new FormData();
     form.append('file', new Blob([filledCsv], { type: 'text/csv' }), 'att.csv');
-    const upRes = await fetch(`${BASE}/api/faculty/me/attendance-sheets/${bca402Id}/upload?week=${testWeek}`, {
+    const upRes = await fetch(`${BASE}/api/faculty/me/attendance-sheets/${fnd402Id}/upload?week=${testWeek}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${await login('teacher@uni.test')}` },
       body: form,
@@ -1244,30 +1244,30 @@ test('FACULTY NOTIFICATIONS: HOD reminders stay out of notices, reach only targe
     assert.strictEqual(resolved.is_read, true);
     assert.strictEqual(resolved.is_resolved, true);
   } finally {
-    await db.query("DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN '2026-12-21'::date AND '2026-12-27'::date", [bca402Id]);
-    await db.query("DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = '2026-12-21'::date", [bca402Id]);
-    await db.query('DELETE FROM faculty_notifications WHERE subject_id = $1 AND week_start = $2::date', [bca402Id, testWeek]);
-    await db.query("DELETE FROM audit_logs WHERE action = 'hod_attendance_reminder' AND entity_id = $1 AND details->>'week_start' = $2", [bca402Id, testWeek]);
+    await db.query("DELETE FROM attendance WHERE subject_id = $1 AND class_date BETWEEN '2026-12-21'::date AND '2026-12-27'::date", [fnd402Id]);
+    await db.query("DELETE FROM weekly_attendance_submissions WHERE subject_id = $1 AND week_start = '2026-12-21'::date", [fnd402Id]);
+    await db.query('DELETE FROM faculty_notifications WHERE subject_id = $1 AND week_start = $2::date', [fnd402Id, testWeek]);
+    await db.query("DELETE FROM audit_logs WHERE action = 'hod_attendance_reminder' AND entity_id = $1 AND details->>'week_start' = $2", [fnd402Id, testWeek]);
   }
 });
 
 test('TEACHER ATTENDANCE HISTORY: returns previously logged weeks for assigned subjects only', async () => {
-  const bca401 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA401'")).rows[0];
-  const bba401 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BBA401'")).rows[0];
+  const fnd401 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'FND401'")).rows[0];
+  const adv401 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'ADV401'")).rows[0];
 
   const res = await api('teacher@uni.test', 'GET', '/api/faculty/me/attendance-history');
   assert.strictEqual(res.status, 200);
   assert(Array.isArray(res.json.history));
   assert(res.json.history.length > 0, 'Rahul Verma must see seeded previously logged attendance');
-  assert(res.json.history.every((h) => ['BCA401', 'BCA402'].includes(h.subject_code)));
+  assert(res.json.history.every((h) => ['FND401', 'FND402'].includes(h.subject_code)));
 
-  const filtered = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-history?subjectId=${bca401.id}`);
+  const filtered = await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-history?subjectId=${fnd401.id}`);
   assert.strictEqual(filtered.status, 200);
-  assert(filtered.json.history.every((h) => h.subject_code === 'BCA401'));
+  assert(filtered.json.history.every((h) => h.subject_code === 'FND401'));
 
   // Cannot query another teacher's subject
   assert.strictEqual(
-    (await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-history?subjectId=${bba401.id}`)).status,
+    (await api('teacher@uni.test', 'GET', `/api/faculty/me/attendance-history?subjectId=${adv401.id}`)).status,
     403
   );
   // Student blocked
@@ -1275,13 +1275,13 @@ test('TEACHER ATTENDANCE HISTORY: returns previously logged weeks for assigned s
 });
 
 test('ASSIGNMENTS & EXAM SYLLABUS: assignments skip room requirement, teachers set syllabus, unset syllabus directs student to teacher', async () => {
-  const bca402 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'BCA402'")).rows[0];
+  const fnd402 = (await db.query("SELECT id FROM subjects WHERE subject_code = 'FND402'")).rows[0];
   let createdExamId = null;
 
   try {
     // 1. HOD schedules an assignment without a classroom
     const createRes = await api('hod@uni.test', 'POST', '/api/hod/examinations', {
-      subject_id: bca402.id,
+      subject_id: fnd402.id,
       exam_type: 'Assignment',
       exam_category: 'assignment',
       exam_date: '2026-12-28',
@@ -1313,18 +1313,18 @@ test('ASSIGNMENTS & EXAM SYLLABUS: assignments skip room requirement, teachers s
 
     // 4. Overall syllabus question (no exam/test/assignment) must route to university_info (RAG), NOT student_exam_syllabus
     const overallSyl = await api('student1@uni.test', 'POST', '/api/chat', {
-      message: 'Can you tell me the syllabus of BCA402?',
+      message: 'Can you tell me the syllabus of FND402?',
     });
     assert.strictEqual(overallSyl.status, 200);
     assert(!overallSyl.json.answer.includes('"syllabus_set":false'), 'Overall syllabus must NOT return exam-syllabus denial');
 
     // 4b. Student asks in chat for syllabus of a specific exam/assignment before teacher sets it -> told to ask Prof. Rahul Verma
     const chatBefore = await api('student1@uni.test', 'POST', '/api/chat', {
-      message: 'What is the syllabus for my BCA402 assignment?',
+      message: 'What is the syllabus for my FND402 assignment?',
     });
     assert.strictEqual(chatBefore.status, 200);
     const payloadBefore = JSON.parse(chatBefore.json.answer.replace('MOCK_ANSWER:', ''));
-    const matchBefore = payloadBefore.items.find((i) => i.subject_code === 'BCA402' && i.exam_type === 'Assignment');
+    const matchBefore = payloadBefore.items.find((i) => i.subject_code === 'FND402' && i.exam_type === 'Assignment');
     assert(matchBefore);
     assert.strictEqual(matchBefore.syllabus_set, false);
     assert.strictEqual(matchBefore.teacher_name, 'Prof. Rahul Verma');
@@ -1341,20 +1341,20 @@ test('ASSIGNMENTS & EXAM SYLLABUS: assignments skip room requirement, teachers s
     assert(teacherExams.json.exams.some((e) => e.id === createdExamId));
 
     const setSyl = await api('teacher@uni.test', 'PUT', `/api/faculty/me/exams/${createdExamId}/syllabus`, {
-      syllabus: 'Modules 1-3: Python File I/O, OOP, and Exceptions',
+      syllabus: 'Modules 1-3: TCP/IP Packet Capture, NGFW Rules, and Defense',
     });
     assert.strictEqual(setSyl.status, 200);
-    assert.strictEqual(setSyl.json.examination.syllabus, 'Modules 1-3: Python File I/O, OOP, and Exceptions');
+    assert.strictEqual(setSyl.json.examination.syllabus, 'Modules 1-3: TCP/IP Packet Capture, NGFW Rules, and Defense');
 
     // 6. Student asks in chat for the assignment syllabus again -> receives the exact syllabus
     const chatAfter = await api('student1@uni.test', 'POST', '/api/chat', {
-      message: 'What is the syllabus for my BCA402 assignment?',
+      message: 'What is the syllabus for my FND402 assignment?',
     });
     assert.strictEqual(chatAfter.status, 200);
     const payloadAfter = JSON.parse(chatAfter.json.answer.replace('MOCK_ANSWER:', ''));
-    const matchAfter = payloadAfter.items.find((i) => i.subject_code === 'BCA402' && i.exam_type === 'Assignment');
+    const matchAfter = payloadAfter.items.find((i) => i.subject_code === 'FND402' && i.exam_type === 'Assignment');
     assert.strictEqual(matchAfter.syllabus_set, true);
-    assert.strictEqual(matchAfter.syllabus, 'Modules 1-3: Python File I/O, OOP, and Exceptions');
+    assert.strictEqual(matchAfter.syllabus, 'Modules 1-3: TCP/IP Packet Capture, NGFW Rules, and Defense');
   } finally {
     if (createdExamId) {
       await db.query('DELETE FROM examinations WHERE id = $1', [createdExamId]);

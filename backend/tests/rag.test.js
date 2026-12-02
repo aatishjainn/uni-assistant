@@ -255,16 +255,34 @@ test('admission question uses approved admission records; missing fields stay mi
   const p = calls.answer[0];
   assert.strictEqual(p.kind, 'public_records');
   const byCourse = Object.fromEntries(p.data.admissions.map((a) => [a.course_name, a]));
-  assert.ok(byCourse.BCA.eligibility && byCourse.BCA.application_deadline);
-  assert.strictEqual(byCourse.MCA.application_deadline, null);        // not invented
-  assert.strictEqual(byCourse.MCA.application_url, null);
-  assert.strictEqual(byCourse.BBA.scholarship_info, null);
+  assert.ok(byCourse['Foundational Track'].eligibility && byCourse['Foundational Track'].application_deadline);
+  assert.strictEqual(Number(byCourse['Foundational Track'].fee_amount), 1450);
+  assert.strictEqual(Number(byCourse['Core Engineering Track'].fee_amount), 2250);
+  assert.strictEqual(Number(byCourse['Advanced & Strategic Track'].fee_amount), 2950);
+  assert.strictEqual(byCourse['Foundational Track'].currency, 'USD');
+  assert.strictEqual(byCourse['Advanced & Strategic Track'].application_deadline, null);        // not invented
+
+  // Temporarily clear optional fields to verify NULL fields are never fabricated
+  const origAdvUrl = byCourse['Advanced & Strategic Track'].application_url;
+  const origCoreSch = byCourse['Core Engineering Track'].scholarship_info;
+  try {
+    await db.query("UPDATE admissions SET application_url = NULL WHERE course_id = (SELECT id FROM courses WHERE course_name = 'Advanced & Strategic Track' LIMIT 1)");
+    await db.query("UPDATE admissions SET scholarship_info = NULL WHERE course_id = (SELECT id FROM courses WHERE course_name = 'Core Engineering Track' LIMIT 1)");
+    calls.answer.length = 0;
+    await ask('student1@uni.test', 'What is the admission eligibility?');
+    const cleared = Object.fromEntries(calls.answer[0].data.admissions.map((a) => [a.course_name, a]));
+    assert.strictEqual(cleared['Advanced & Strategic Track'].application_url, null);
+    assert.strictEqual(cleared['Core Engineering Track'].scholarship_info, null);
+  } finally {
+    await db.query("UPDATE admissions SET application_url = $1 WHERE course_id = (SELECT id FROM courses WHERE course_name = 'Advanced & Strategic Track' LIMIT 1)", [origAdvUrl]);
+    await db.query("UPDATE admissions SET scholarship_info = $1 WHERE course_id = (SELECT id FROM courses WHERE course_name = 'Core Engineering Track' LIMIT 1)", [origCoreSch]);
+  }
 });
 
 test('admin edits admissions with validation; drafts are hidden from the assistant', async () => {
   const list = (await api('admin@uni.test', 'GET', '/api/admin/admissions')).json.admissions;
-  const bca = list.find((a) => a.course_name === 'BCA');
-  const url = `/api/admin/admissions/${bca.id}`;
+  const fnd = list.find((a) => a.course_name === 'Foundational Track');
+  const url = `/api/admin/admissions/${fnd.id}`;
   for (const bad of [{ application_url: 'http://insecure.example' }, { application_url: 'javascript:alert(1)' }, { application_deadline: '31-12-2026' },
     { fee_amount: -5 }, { status: 'published' }, { unknown_field: 1 }]) {
     assert.strictEqual((await api('admin@uni.test', 'PUT', url, bad)).status, 400, JSON.stringify(bad));
@@ -272,22 +290,22 @@ test('admin edits admissions with validation; drafts are hidden from the assista
   assert.strictEqual((await api('student1@uni.test', 'PUT', url, { fee_amount: 1 })).status, 403);
   try {
     assert.strictEqual((await api('admin@uni.test', 'PUT', url, { fee_amount: 47000, application_deadline: '' })).status, 200);
-    const row = (await db.query('SELECT fee_amount, application_deadline FROM admissions WHERE id = $1', [bca.id])).rows[0];
+    const row = (await db.query('SELECT fee_amount, application_deadline FROM admissions WHERE id = $1', [fnd.id])).rows[0];
     assert.strictEqual(Number(row.fee_amount), 47000);
     assert.strictEqual(row.application_deadline, null);             // empty string clears it, never a made-up date
     await api('admin@uni.test', 'PUT', url, { status: 'draft' });
     await ask('student1@uni.test', 'admission eligibility?');
-    assert.ok(!calls.answer[0].data.admissions.some((a) => a.course_name === 'BCA'));
+    assert.ok(!calls.answer[0].data.admissions.some((a) => a.course_name === 'Foundational Track'));
   } finally {
-    await db.query("UPDATE admissions SET fee_amount = 45000, application_deadline = CURRENT_DATE + 30, status = 'approved' WHERE id = $1", [bca.id]);
+    await db.query("UPDATE admissions SET fee_amount = 1450, application_deadline = CURRENT_DATE + 30, status = 'approved' WHERE id = $1", [fnd.id]);
   }
 });
 
 test('department question returns approved HOD information', async () => {
-  await ask('student1@uni.test', 'Who is the HOD of Computer Science department?');
-  const cs = calls.answer[0].data.departments.find((d) => d.department_name === 'Computer Science');
-  assert.strictEqual(cs.head_of_department, 'Dr. Meera Sharma');
-  assert.ok(cs.courses.includes('BCA'));
+  await ask('student1@uni.test', 'Who is the HOD of Cyber Defense & Operations department?');
+  const dept = calls.answer[0].data.departments.find((d) => d.department_name === 'Cyber Defense & Operations');
+  assert.strictEqual(dept.head_of_department, 'Dr. Meera Sharma');
+  assert.ok(dept.courses.includes('Foundational Track'));
 });
 
 test('notices: only published notices are visible; only admins can create them', async () => {

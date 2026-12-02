@@ -235,12 +235,13 @@ module.exports = { getAttendance, getStudentTimetable, getUpcomingExams, getExam
 // ---------- public, approved university records ----------
 async function getAdmissions() {
   const { rows } = await db.query(
-    `SELECT c.course_name, d.department_name, c.duration_years, a.eligibility,
+    `SELECT c.course_name, d.department_name, c.duration_years, a.track_name, a.duration_format, a.eligibility,
             to_char(a.application_deadline, 'YYYY-MM-DD') AS application_deadline, a.fee_amount,
-            a.required_documents, a.application_url, a.contact_info, a.scholarship_info
+            a.installment_info, a.required_documents, a.application_url, a.contact_info,
+            a.scholarship_info, a.included_features, a.payment_options
        FROM admissions a JOIN courses c ON c.id = a.course_id JOIN departments d ON d.id = c.department_id
-      WHERE a.status = 'approved' ORDER BY c.course_name LIMIT 50`);
-  return rows;
+      WHERE a.status = 'approved' ORDER BY a.fee_amount ASC NULLS LAST, c.course_name LIMIT 50`);
+  return rows.map((r) => ({ ...r, program_name: r.track_name || r.course_name, currency: 'USD' }));
 }
 
 async function getDepartments() {

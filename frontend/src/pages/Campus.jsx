@@ -639,7 +639,7 @@ export default function Campus({ initial = {}, onBack }) {
       });
       L.polyline(
         line.map((l) => [l[0], l[1]]),
-        { color: '#4f46e5', weight: 4, opacity: 0.85, dashArray: '6 6' }
+        { color: '#8B1738', weight: 4, opacity: 0.88, dashArray: '6 6' }
       ).addTo(layer);
       L.circleMarker([route.from.lat, route.from.lng], {
         radius: 6,
@@ -685,32 +685,35 @@ export default function Campus({ initial = {}, onBack }) {
   };
 
   return (
-    <div className="h-full flex flex-col bg-slate-50 overflow-hidden">
+    <div className="h-full flex flex-col bg-[#FAF8F6] overflow-hidden text-[#171415]">
+      <div className="h-1 bg-[#641421] shrink-0" />
       {/* Top Header */}
-      <header className="h-14 bg-white border-b border-slate-200/80 px-4 md:px-6 flex items-center justify-between gap-4 shrink-0">
+      <header className="h-14 bg-white border-b border-[#ECE5E2] px-4 md:px-6 flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] hover:bg-[#fff1f3] hover:border-[#641421] text-xs font-semibold text-[#171415] hover:text-[#641421] transition-all shadow-2xs cursor-pointer"
           >
             ← Return to Chat
           </button>
-          <div className="h-4 w-px bg-slate-200" />
+          <div className="h-4 w-px bg-[#E5DDD9]" />
           <div className="flex items-center gap-2">
-            <Compass className="w-4 h-4 text-indigo-600" />
-            <h1 className="font-semibold text-slate-900 text-sm tracking-tight">Campus Wayfinding & Directory</h1>
+            <span className="p-1 rounded-sm bg-[#641421] text-white">
+              <Compass className="w-4 h-4" />
+            </span>
+            <h1 className="font-semibold text-[#171415] text-sm tracking-tight">Campus Wayfinding &amp; Directory</h1>
           </div>
         </div>
 
         {/* View Toggle */}
-        <div className="flex p-0.5 rounded-xl border border-slate-200 bg-slate-100 text-xs font-medium">
+        <div className="flex p-0.5 rounded-xl border border-[#E5DDD9] bg-[#f8f6f3] text-xs font-medium">
           <button
             type="button"
             onClick={() => setViewTab('floor')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
               viewTab === 'floor'
-                ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                : 'text-slate-500 hover:text-slate-900'
+                ? 'bg-[#641421] text-white shadow-2xs font-semibold'
+                : 'text-[#686868] hover:text-[#171415]'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -719,10 +722,10 @@ export default function Campus({ initial = {}, onBack }) {
           <button
             type="button"
             onClick={() => setViewTab('map')}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
               viewTab === 'map'
-                ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                : 'text-slate-500 hover:text-slate-900'
+                ? 'bg-[#641421] text-white shadow-2xs font-semibold'
+                : 'text-[#686868] hover:text-[#171415]'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
@@ -734,7 +737,7 @@ export default function Campus({ initial = {}, onBack }) {
       {/* Main Split Layout */}
       <div className="flex-1 overflow-hidden grid lg:grid-cols-[24rem_1fr]">
         {/* Left Control Panel */}
-        <div className="h-full overflow-y-auto border-r border-slate-200/80 bg-white p-4 space-y-4">
+        <div className="h-full overflow-y-auto border-r border-[#ECE5E2] bg-white p-4 space-y-4">
           {youAreHere && (
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />

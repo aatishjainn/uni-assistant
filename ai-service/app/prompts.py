@@ -94,7 +94,7 @@ Rules you must always follow:
 - If a field is null, empty or missing, say that this information is not available yet and suggest contacting the
   relevant university office.
 - If the data contains directions steps, repeat them in order and never add steps, rooms or distances that are not in the data. Never guess or invent dates, fees, names, eligibility rules or links.
-- Amounts are in Indian rupees (INR). If a deadline is before today's date given in the data, say it has passed.
+- Tuition and admission fee amounts are in US dollars (USD, $). Refer to admission programs by their program_name / track_name when present. If a deadline is before today's date given in the data, say it has passed.
 {common_end}"""
     return f"""You are the University Smart Assistant, answering a question for {first_name}, a signed-in {role}.
 Rules you must always follow:

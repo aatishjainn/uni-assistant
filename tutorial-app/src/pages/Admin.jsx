@@ -453,12 +453,20 @@ export default function Admin({ onBack, activeTab: controlledTab, onTabChange })
               <h2 className="text-sm font-bold text-slate-900">Admissions Eligibility &amp; Fee Structure</h2>
               {admissions.map((a) => (
                 <div key={a.id} className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-slate-900">{a.course_name}</span>
-                    <span className="font-semibold text-indigo-700">₹{a.fee_amount.toLocaleString()} / yr</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{a.track_name || a.course_name}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-semibold text-[#641421]">${a.fee_amount.toLocaleString()} total tuition</span>
+                      {a.installment_info && <div className="text-[11px] text-slate-500">{a.installment_info}</div>}
+                    </div>
                   </div>
+                  {a.duration_format && <p className="text-slate-600"><b>Format:</b> {a.duration_format}</p>}
                   <p className="text-slate-600"><b>Eligibility:</b> {a.eligibility}</p>
                   <p className="text-slate-500"><b>Deadline:</b> {a.application_deadline || 'Not announced (not fabricated by AI)'}</p>
+                  {a.payment_options && <p className="text-slate-600"><b>Payment Options:</b> {a.payment_options}</p>}
+                  {a.scholarship_info && <p className="text-slate-600"><b>Financial Aid:</b> {a.scholarship_info}</p>}
                 </div>
               ))}
             </div>

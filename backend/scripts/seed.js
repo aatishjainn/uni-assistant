@@ -23,24 +23,30 @@ function weekdaysBefore(dateStr, n) {
 }
 
 const SUBJECTS = {
-  BCA: { 4: [['BCA401', 'Database Management Systems'], ['BCA402', 'Python Programming'], ['BCA403', 'Computer Networks']],
-         2: [['BCA201', 'C Programming'], ['BCA202', 'Digital Electronics'], ['BCA203', 'Discrete Mathematics']] },
-  MCA: { 2: [['MCA201', 'Advanced Java'], ['MCA202', 'Cloud Computing'], ['MCA203', 'Machine Learning'],
-             ['MCA204', 'Distributed Systems'], ['MCA205', 'Cyber Security']] },
-  BBA: { 4: [['BBA401', 'Marketing Management'], ['BBA402', 'Financial Management'], ['BBA403', 'Business Analytics']] },
+  'Foundational Track': {
+    4: [['FND401', 'Cybersecurity & CIA Triad Foundations'], ['FND402', 'Networking, TCP/IP & Packet Defense'], ['FND403', 'Windows & Linux OS Internals']],
+    2: [['FND201', 'Zero Trust & Access Controls'], ['FND202', 'Malware Threats & Exploit Fundamentals'], ['FND203', 'Incident Containment & Cyber Ethics']],
+  },
+  'Core Engineering Track': {
+    2: [['ENG201', 'Ethical Hacking & Reconnaissance'], ['ENG202', 'Network Security & Firewall Defense'], ['ENG203', 'SOC Analyst & SIEM Operations'],
+        ['ENG204', 'Web Application Security & DevSecOps'], ['ENG205', 'Incident Response & Threat Handling']],
+  },
+  'Advanced & Strategic Track': {
+    4: [['ADV401', 'Cloud Security Architecture (AWS/Azure/GCP)'], ['ADV402', 'AI & Adversarial LLM Security'], ['ADV403', 'GRC, ISO 27001 & Risk Governance']],
+  },
 };
-// subject code -> faculty key (MCA205 intentionally omitted so HOD sees an unassigned subject)
-const TEACHES = { BCA401: 't1', BCA402: 't1', BCA403: 't2', BCA203: 't2', MCA201: 't2', BCA201: 't3', BCA202: 't3', MCA202: 't3',
-                  MCA203: 't3', MCA204: 't3', BBA401: 't4', BBA402: 't4', BBA403: 't5' };
+// subject code -> faculty key (ENG205 intentionally omitted so HOD sees an unassigned subject)
+const TEACHES = { FND401: 't1', FND402: 't1', FND403: 't2', FND203: 't2', ENG201: 't2', FND201: 't3', FND202: 't3', ENG202: 't3',
+                  ENG203: 't3', ENG204: 't3', ADV401: 't4', ADV402: 't4', ADV403: 't5' };
 // Subjects intentionally left without timetable slots for HOD Pending / Clash testing
-const UNSCHEDULED_SUBJECTS = new Set(['MCA204', 'MCA205']);
-const LAB_SUBJECTS = { BCA402: 'Computer Lab 1', BCA201: 'Computer Lab 2', MCA201: 'Computer Lab 1', MCA203: 'Computer Lab 2', BBA403: 'Computer Lab 2' };
+const UNSCHEDULED_SUBJECTS = new Set(['ENG204', 'ENG205']);
+const LAB_SUBJECTS = { FND402: 'Cyber Lab 1', FND201: 'Cyber Lab 2', ENG201: 'Cyber Lab 1', ENG203: 'Cyber Lab 2', ADV403: 'Cyber Lab 2' };
 // groups of students: [course, semester, room, first names...]
 const GROUPS = [
-  ['BCA', 4, 'Room 201 (BCA)', ['Riya Patel', 'Aman Singh', 'Ananya Gupta', 'Rohan Mehta', 'Sneha Iyer', 'Karan Malhotra', 'Priya Nair', 'Vikas Yadav']],
-  ['BCA', 2, 'Room 202 (BCA)', ['Isha Kapoor', 'Arjun Reddy', 'Neha Joshi', 'Sahil Khan', 'Tanvi Desai', 'Rahul Das']],
-  ['MCA', 2, 'Room 203 (MCA)', ['Meghna Rao', 'Harsh Vora', 'Divya Menon', 'Yash Chauhan', 'Pooja Bansal']],
-  ['BBA', 4, 'Room 301 (BBA)', ['Nikhil Saxena', 'Aditi Pandey', 'Manish Tiwari', 'Simran Kaur', 'Dev Mishra']],
+  ['Foundational Track', 4, 'Range Pod 201 (Foundational)', ['Riya Patel', 'Aman Singh', 'Ananya Gupta', 'Rohan Mehta', 'Sneha Iyer', 'Karan Malhotra', 'Priya Nair', 'Vikas Yadav']],
+  ['Foundational Track', 2, 'Range Pod 202 (Foundational)', ['Isha Kapoor', 'Arjun Reddy', 'Neha Joshi', 'Sahil Khan', 'Tanvi Desai', 'Rahul Das']],
+  ['Core Engineering Track', 2, 'SOC Center 203 (Core Engineering)', ['Meghna Rao', 'Harsh Vora', 'Divya Menon', 'Yash Chauhan', 'Pooja Bansal']],
+  ['Advanced & Strategic Track', 4, 'Strategic Lab 301 (Advanced)', ['Nikhil Saxena', 'Aditi Pandey', 'Manish Tiwari', 'Simran Kaur', 'Dev Mishra']],
 ];
 const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:00', '13:00'], ['14:00', '15:00'], ['15:00', '16:00']];
 
@@ -65,14 +71,18 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
     const hod1 = await mkUser('hod', 'Dr. Meera Sharma', 'hod@uni.test');
     const hod2 = await mkUser('hod', 'Dr. Anil Kapoor', 'hod2@uni.test');
 
-    const deptCS = await one("INSERT INTO departments (department_name, hod_user_id) VALUES ('Computer Science', $1) RETURNING id", [hod1]);
-    const deptMG = await one("INSERT INTO departments (department_name, hod_user_id) VALUES ('Management', $1) RETURNING id", [hod2]);
+    const deptCyber = await one("INSERT INTO departments (department_name, hod_user_id) VALUES ('Cyber Defense & Operations', $1) RETURNING id", [hod1]);
+    const deptCloud = await one("INSERT INTO departments (department_name, hod_user_id) VALUES ('Cloud, AI & Governance', $1) RETURNING id", [hod2]);
 
     const courses = {};
-    courses.BCA = await one("INSERT INTO courses (department_id, course_name, duration_years) VALUES ($1,'BCA',3) RETURNING id", [deptCS]);
-    courses.MCA = await one("INSERT INTO courses (department_id, course_name, duration_years) VALUES ($1,'MCA',2) RETURNING id", [deptCS]);
-    courses.BBA = await one("INSERT INTO courses (department_id, course_name, duration_years) VALUES ($1,'BBA',3) RETURNING id", [deptMG]);
-    const deptOf = { BCA: deptCS, MCA: deptCS, BBA: deptMG };
+    courses['Foundational Track'] = await one("INSERT INTO courses (department_id, course_name, duration_years) VALUES ($1,'Foundational Track',1) RETURNING id", [deptCyber]);
+    courses['Core Engineering Track'] = await one("INSERT INTO courses (department_id, course_name, duration_years) VALUES ($1,'Core Engineering Track',1) RETURNING id", [deptCyber]);
+    courses['Advanced & Strategic Track'] = await one("INSERT INTO courses (department_id, course_name, duration_years) VALUES ($1,'Advanced & Strategic Track',1) RETURNING id", [deptCloud]);
+    const deptOf = {
+      'Foundational Track': deptCyber,
+      'Core Engineering Track': deptCyber,
+      'Advanced & Strategic Track': deptCloud,
+    };
 
     const subjectId = {};
     for (const [course, sems] of Object.entries(SUBJECTS)) {
@@ -86,9 +96,9 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
     }
 
     // Faculty
-    const facultyDefs = [['t1', 'Prof. Rahul Verma', 'teacher@uni.test', deptCS], ['t2', 'Prof. Neha Gupta', 'teacher2@uni.test', deptCS],
-      ['t3', 'Prof. Sanjay Rao', 'teacher3@uni.test', deptCS], ['t4', 'Prof. Pooja Jain', 'teacher4@uni.test', deptMG],
-      ['t5', 'Prof. Vikram Mehta', 'teacher5@uni.test', deptMG]];
+    const facultyDefs = [['t1', 'Prof. Rahul Verma', 'teacher@uni.test', deptCyber], ['t2', 'Prof. Neha Gupta', 'teacher2@uni.test', deptCyber],
+      ['t3', 'Prof. Sanjay Rao', 'teacher3@uni.test', deptCyber], ['t4', 'Prof. Pooja Jain', 'teacher4@uni.test', deptCloud],
+      ['t5', 'Prof. Vikram Mehta', 'teacher5@uni.test', deptCloud]];
     const faculty = {};
     let e = 1;
     for (const [key, name, email, dept] of facultyDefs) {
@@ -104,9 +114,9 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
     const mkRoom = async (b, name, floor, type) => {
       room[name] = await one('INSERT INTO classrooms (building_id, room_number, floor_number, room_type) VALUES ($1,$2,$3,$4) RETURNING id', [b, name, floor, type]);
     };
-    for (const [name, floor, type] of [['Computer Lab 1', 1, 'lab'], ['Computer Lab 2', 1, 'lab'], ['Seminar Hall', 0, 'hall'], ['Library', 0, 'library'],
-      ['Administrative Office', 0, 'office'], ['Examination Department', 1, 'office'], ['HOD Office - Computer Science', 2, 'office']]) await mkRoom(main, name, floor, type);
-    for (const [name, floor] of [['Room 201 (BCA)', 2], ['Room 202 (BCA)', 2], ['Room 203 (MCA)', 2], ['Room 301 (BBA)', 3]]) await mkRoom(acad, name, floor, 'classroom');
+    for (const [name, floor, type] of [['Cyber Lab 1', 1, 'lab'], ['Cyber Lab 2', 1, 'lab'], ['Seminar Hall', 0, 'hall'], ['Library', 0, 'library'],
+      ['Administrative Office', 0, 'office'], ['Examination Department', 1, 'office'], ['HOD Office - Cyber Defense & Operations', 2, 'office']]) await mkRoom(main, name, floor, type);
+    for (const [name, floor] of [['Range Pod 201 (Foundational)', 2], ['Range Pod 202 (Foundational)', 2], ['SOC Center 203 (Core Engineering)', 2], ['Strategic Lab 301 (Advanced)', 3]]) await mkRoom(acad, name, floor, 'classroom');
 
     // Campus map (buildings' rooms, corridors, stairs, lifts, QR codes)
     await seedCampus(c, { main, acad, rooms: room });
@@ -149,27 +159,27 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
       for (const [sIdx, fullName] of names.entries()) {
         const u = await mkUser('student', fullName, `student${studentNo}@uni.test`);
         counters[course] = (counters[course] || 0) + 1;
-        const yearCode = course === 'BCA' && sem === 4 ? 2023 : course === 'BCA' ? 2025 : course === 'MCA' ? 2025 : 2023;
+        const prefix = course === 'Foundational Track' ? 'FND' : course === 'Core Engineering Track' ? 'ENG' : 'ADV';
         const sid = await one(
           `INSERT INTO students (user_id, student_number, department_id, course_id, semester)
            VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-          [u, `${course}${yearCode}${String(counters[course]).padStart(3, '0')}`, deptOf[course], courses[course], sem]);
+          [u, `${prefix}2026${String(counters[course]).padStart(3, '0')}`, deptOf[course], courses[course], sem]);
         studentRows.push(sid);
         studentNo++;
         for (const [sub] of subs) {
           await c.query('INSERT INTO student_enrollments (student_id, subject_id, academic_year) VALUES ($1,$2,$3)', [sid, subjectId[sub], year]);
         }
         // Attendance:
-        // - BCA402 intentionally has NO rows in the current week (and no weekly_attendance_submissions)
+        // - FND402 intentionally has NO rows in the current week (and no weekly_attendance_submissions)
         //   so HOD & Teacher see it as missing current-week attendance, while still keeping 10 prior days (90% / 50%).
         // - Other scheduled subjects place 2 rows on their scheduled weekdays in currentWeekStart + 8 prior weekdays
         //   so View Sheet shows real P/A badges right away.
         subs.forEach(([code], subjIdx) => {
           if (UNSCHEDULED_SUBJECTS.has(code)) return;
-          const curWeekDays = code === 'BCA402'
+          const curWeekDays = code === 'FND402'
             ? []
             : (scheduledDaysBySubject[code] || [1, 2]).slice(0, 2).map((dow) => time.addDays(currentWeekStart, dow - 1));
-          const days = code === 'BCA402' ? prior10 : [...curWeekDays, ...prior8];
+          const days = code === 'FND402' ? prior10 : [...curWeekDays, ...prior8];
           days.forEach((d, i) => {
             let st = 'present';
             if (gIdx === 0 && sIdx === 0) st = i === 3 ? 'absent' : 'present';
@@ -187,7 +197,8 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
        SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::date[], $4::text[])`, [att.s, att.sub, att.d, att.st]);
 
     // Mark current week attendance submitted for all assigned scheduled subjects except BCA402
-    // so HOD Pending Actions & Teacher Portal highlight BCA402 as missing weekly attendance.
+    // Mark current week attendance submitted for all assigned scheduled subjects except FND402
+    // so HOD Pending Actions & Teacher Portal highlight FND402 as missing weekly attendance.
     await c.query(
       `INSERT INTO weekly_attendance_submissions (subject_id, faculty_id, week_start, days_recorded, records_count)
        SELECT fs.subject_id,
@@ -197,27 +208,34 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
               (SELECT COUNT(DISTINCT en.student_id)::int FROM student_enrollments en WHERE en.subject_id = fs.subject_id) * 2
          FROM faculty_subjects fs
          JOIN subjects s ON s.id = fs.subject_id
-        WHERE s.subject_code NOT IN ('BCA402', 'MCA204', 'MCA205')
+        WHERE s.subject_code NOT IN ('FND402', 'ENG204', 'ENG205')
        ON CONFLICT (subject_id, week_start) DO NOTHING`,
       [currentWeekStart]
     );
 
     // Exams: one finished (with marks) and one upcoming (no marks yet) per subject
     const marks = { s: [], ex: [], m: [] };
-    const fixed = { BCA401: [78, 55], BCA402: [85, 60], BCA403: [72, 48] };   // Riya vs Aman (kept for tests)
+    const fixed = { FND401: [78, 55], FND402: [85, 60], FND403: [72, 48] };   // Riya vs Aman (kept for tests)
     let subjCount = 0;
     for (const g of subjectsAll) {
       for (const [code] of g.subs) {
+        const examRoom = room[
+          g.course === 'Foundational Track'
+            ? (g.sem === 4 ? 'Range Pod 201 (Foundational)' : 'Range Pod 202 (Foundational)')
+            : g.course === 'Core Engineering Track'
+            ? 'SOC Center 203 (Core Engineering)'
+            : 'Strategic Lab 301 (Advanced)'
+        ];
         const done = await one(
           `INSERT INTO examinations (subject_id, exam_type, exam_date, start_time, end_time, classroom_id)
-           VALUES ($1,'Internal Test 1', CURRENT_DATE - 30, '10:00','12:00',$2) RETURNING id`, [subjectId[code], room[g.course === 'BCA' ? (g.sem === 4 ? 'Room 201 (BCA)' : 'Room 202 (BCA)') : g.course === 'MCA' ? 'Room 203 (MCA)' : 'Room 301 (BBA)']]);
+           VALUES ($1,'Internal Test 1', CURRENT_DATE - 30, '10:00','12:00',$2) RETURNING id`, [subjectId[code], examRoom]);
         await c.query(
           `INSERT INTO examinations (subject_id, exam_type, exam_date, start_time, end_time, classroom_id)
            VALUES ($1,'Mid-Semester Exam', CURRENT_DATE + $2::int, '10:00','13:00',$3)`,
-          [subjectId[code], 10 + subjCount, room[g.course === 'BCA' ? (g.sem === 4 ? 'Room 201 (BCA)' : 'Room 202 (BCA)') : g.course === 'MCA' ? 'Room 203 (MCA)' : 'Room 301 (BBA)']]);
+          [subjectId[code], 10 + subjCount, examRoom]);
         g.studentRows.forEach((sid, idx) => {
           let m = 40 + ((idx * 7 + subjCount * 13) % 55);
-          if (fixed[code] && idx < 2 && g.course === 'BCA' && g.sem === 4) m = fixed[code][idx];
+          if (fixed[code] && idx < 2 && g.course === 'Foundational Track' && g.sem === 4) m = fixed[code][idx];
           marks.s.push(sid); marks.ex.push(done); marks.m.push(m);
         });
         subjCount++;
@@ -227,22 +245,41 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
       `INSERT INTO student_marks (student_id, examination_id, marks_obtained)
        SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::numeric[])`, [marks.s, marks.ex, marks.m]);
 
-    // Admissions (DUMMY values). Missing fields are deliberately left NULL to test "no fabricated information":
-    // MCA has no deadline / link / scholarship; BBA has no scholarship.
+    // Admissions mapped to the 3 SecCouncil pricing tiers from https://www.seccouncil.com/admissions/fees
+    // Advanced & Strategic Track keeps application_deadline = NULL so optional deadline handling remains tested.
+    const seccouncilPayments =
+      'One-Time Upfront Payment (10% instant tuition discount; debit/credit cards, wire transfers, UPI); Zero-Interest Monthly Split (3 or 4 equal installments, 0% interest, no hidden fees); Corporate Sponsorship & Invoicing (enterprise invoicing, PO support, team progress reporting)';
+    const seccouncilScholarships =
+      'Financial Aid & Grants (up to 35%–40% tuition waiver): Women in Cybersecurity Grant (up to 35%), SecCouncil Merit Excellence Award (up to 40%), Veterans & First Responders Fellowship (30%), Global Digital Defense Fellowship. Scholarships overview: https://www.seccouncil.com/admissions/scholarships';
     await c.query(
-      `INSERT INTO admissions (course_id, eligibility, application_deadline, fee_amount, status,
-                               required_documents, application_url, contact_info, scholarship_info) VALUES
-        ($1, '10+2 in any stream with at least 45% marks (dummy data)', CURRENT_DATE + 30, 45000, 'approved',
-             '10th and 12th marksheets, ID proof, passport-size photographs, transfer certificate (dummy data)',
-             'https://example.edu/apply/bca', 'admissions@example.edu, +91-00000-00000 (dummy)',
-             'Merit scholarship of 10% fee waiver for 12th marks above 85% (dummy data)'),
-        ($2, 'Bachelor degree with Mathematics at 10+2 or graduation level (dummy data)', NULL, 60000, 'approved',
-             'Graduation marksheets, ID proof, passport-size photographs (dummy data)',
-             NULL, 'admissions@example.edu, +91-00000-00000 (dummy)', NULL),
-        ($3, '10+2 in any stream with at least 50% marks (dummy data)', CURRENT_DATE + 45, 50000, 'approved',
-             '10th and 12th marksheets, ID proof, passport-size photographs (dummy data)',
-             'https://example.edu/apply/bba', 'admissions@example.edu, +91-00000-00000 (dummy)', NULL)`,
-      [courses.BCA, courses.MCA, courses.BBA]);
+      `INSERT INTO admissions (course_id, track_name, duration_format, eligibility, application_deadline, fee_amount,
+                              installment_info, status, required_documents, application_url, contact_info,
+                              scholarship_info, included_features, payment_options) VALUES
+        ($1, 'Foundational Track', '12 Weeks (Online / Hybrid)',
+             'High school / 10+2 or equivalent with basic computer literacy · Foundational Track (12 Weeks Online / Hybrid) designed for beginners entering cybersecurity.',
+             CURRENT_DATE + 30, 1450, 'or $390 / month (4 installments)', 'approved',
+             '10th and 12th marksheets, government-issued ID proof, educational background & statement of purpose, passport-size photographs',
+             'https://www.seccouncil.com/admissions/how-to-apply', 'https://www.seccouncil.com/contact, +1 (123) 456 789 00',
+             $4,
+             'All lecture sessions & weekly live instructor labs; Virtual Cyber Range 100-hour sandbox quota; Official course completion digital credential; Lifetime access to student Discord community & CTF squad; Two examination attempts included',
+             $5),
+        ($2, 'Core Engineering Track', '14-16 Weeks (Lab Intensive)',
+             'Undergraduate/STEM background with networking & Linux basics and SecCouncil Technical Aptitude Screener · Core Engineering Track (14-16 Weeks Lab Intensive — Most Popular Specialization) covering Ethical Hacking, Penetration Testing, SOC Analyst, and Network Defense.',
+             CURRENT_DATE + 45, 2250, 'or $590 / month (4 installments)', 'approved',
+             'Academic transcripts, government-issued ID proof, technical aptitude screener, statement of purpose, passport-size photographs',
+             'https://www.seccouncil.com/admissions/how-to-apply', 'https://www.seccouncil.com/contact, +1 (123) 456 789 00',
+             $4,
+             'All live interactive instructor & red-team sessions; 250+ hours of Virtual Cyber Range dedicated targets; Enterprise SIEM and live CVE exploitation environments; 1-on-1 technical mentorship & resume portfolio review; Tamper-evident verifiable digital certification; Industry recruitment network & internship referrals',
+             $5),
+        ($3, 'Advanced & Strategic Track', '14-16 Weeks (Enterprise Level)',
+             '1–2+ years IT/security or Cloud/STEM background + Faculty Advisor review · Advanced & Strategic Track (14-16 Weeks Enterprise Level) covering Cloud Architecture, AI Security, Reverse Engineering, and GRC executive certifications.',
+             NULL, 2950, 'or $760 / month (4 installments)', 'approved',
+             'Degree/experience credentials, government-issued ID proof, portfolio or technical background, statement of purpose, passport-size photographs',
+             'https://www.seccouncil.com/admissions/how-to-apply', 'https://www.seccouncil.com/contact, +1 (123) 456 789 00',
+             $4,
+             'Advanced multi-cloud (AWS/Azure/GCP) sandboxes; Proprietary malware detonation & LLM attack labs; Executive advisory & CISO masterclasses; Capstone project defense with industry jury; Executive badge & verified blockchain-grade certificate; Dedicated corporate career liaison support',
+             $5)`,
+      [courses['Foundational Track'], courses['Core Engineering Track'], courses['Advanced & Strategic Track'], seccouncilScholarships, seccouncilPayments]);
 
     await c.query(
       `INSERT INTO notices (title, content, category, published_at, is_published) VALUES
@@ -253,16 +290,16 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
     // Department-specific notices
     await c.query(
       `INSERT INTO notices (title, content, category, published_at, is_published, created_by, department_id) VALUES
-        ('CS Department Hackathon 2026', 'Registrations are open for the annual Computer Science Hackathon. Open to BCA and MCA students. (dummy notice)', 'event', now(), true, $1, $2),
-        ('Management Industry Conclave', 'The annual leadership symposium for BBA students will take place next month. (dummy notice)', 'conclave', now(), true, $3, $4)`,
-      [hod1, deptCS, hod2, deptMG]);
+        ('Cyber Defense CTF Hackathon 2026', 'Registrations are open for the annual SecCouncil Live Cyber Range CTF Hackathon. Open to Foundational Track and Core Engineering Track students.', 'event', now(), true, $1, $2),
+        ('Enterprise CISO & Cloud Governance Summit', 'The annual leadership and GRC symposium for Advanced & Strategic Track students will take place next month.', 'conclave', now(), true, $3, $4)`,
+      [hod1, deptCyber, hod2, deptCloud]);
 
     // Pending exams without rooms + completed exams missing marks (to test all HOD & Teacher pending workflows)
     await c.query(
       `INSERT INTO examinations (subject_id, exam_type, exam_date, start_time, end_time, classroom_id) VALUES
         ($1, 'Special Practical Assessment', $3::date, '14:00', '16:00', NULL),
         ($2, 'Executive Viva Voce', $4::date, '11:00', '13:00', NULL)`,
-      [subjectId['BCA401'], subjectId['BBA401'], time.addDays(todayStr, 20), time.addDays(todayStr, 25)]);
+      [subjectId['FND401'], subjectId['ADV401'], time.addDays(todayStr, 20), time.addDays(todayStr, 25)]);
 
     await c.query(
       `INSERT INTO examinations (
@@ -273,16 +310,16 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
         ($2, 'Lab Practical Evaluation', $8::date, '14:00', '16:00', $5, NULL, NULL, NULL),
         ($3, 'Case Study Viva', $9::date, '10:00', '12:00', $10, NULL, NULL, NULL)`,
       [
-        subjectId['BCA401'],
-        subjectId['BCA403'],
-        subjectId['BBA401'],
+        subjectId['FND401'],
+        subjectId['FND403'],
+        subjectId['ADV401'],
         time.addDays(todayStr, -5),
-        room['Room 201 (BCA)'],
+        room['Range Pod 201 (Foundational)'],
         faculty.t1,
         hod1,
         time.addDays(todayStr, -3),
         time.addDays(todayStr, -4),
-        room['Room 301 (BBA)'],
+        room['Strategic Lab 301 (Advanced)'],
       ]
     );
 
@@ -297,13 +334,13 @@ const TIMES = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:
        ) VALUES
         ($1,$2,$3,'Maya Chen','applicant@uni.test','+91-9876543210','2007-05-14','Female',
          '42 Lakeview Avenue, Bhopal','10+2 (Science with Mathematics)','Springfield Senior Secondary School',
-         88.5,2026,'Passionate about software engineering and database systems; eager to join the BCA program.',
+         88.5,2026,'Passionate about cyber defense and digital forensics; eager to join the Foundational Track.',
          'David Chen','+91-9876501234','pending',NULL,NULL,NULL,NULL),
         ($4,$2,$5,'Maya Chen','applicant@uni.test','+91-9876543210','2007-05-14','Female',
          '42 Lakeview Avenue, Bhopal','B.Sc. Computer Science','Springfield College',
-         86.2,2026,'Applying for postgraduate specialization in distributed computing and AI systems.',
+         86.2,2026,'Applying for specialization in ethical hacking, SOC operations, and network defense.',
          'David Chen','+91-9876501234','approved','Documents verified. Seat provisionally allotted.',$6,now() - interval '2 hours',NULL)`,
-      ['APP-2026-100001', applicantUser, courses.BCA, 'APP-2026-100002', courses.MCA, adminUser]
+      ['APP-2026-100001', applicantUser, courses['Foundational Track'], 'APP-2026-100002', courses['Core Engineering Track'], adminUser]
     );
 
     await c.query('COMMIT');

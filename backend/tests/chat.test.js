@@ -103,7 +103,7 @@ test('AI wrongly says "not about another person" but a name is in the message ->
 });
 
 test("student asks using another student's ID number -> denied", async () => {
-  const r = await chat('student1@uni.test', 'attendance for BCA2023002');
+  const r = await chat('student1@uni.test', 'attendance for FND2026002');
   assert.match(r.json.answer, /only share your own records/);
   assert.strictEqual(calls.answer.length, 0);
 });
@@ -134,7 +134,7 @@ test('teacher gets own timetable; teacher cannot use student tools', async () =>
   const ok = await chat('teacher@uni.test', 'Show my teaching timetable');
   const data = JSON.parse(ok.json.answer.replace('DATA:', ''));
   assert.ok(data.classes.length > 0);
-  assert.ok(data.classes.every((c) => ['Database Management Systems', 'Python Programming'].includes(c.subject)));
+  assert.ok(data.classes.every((c) => ['Cybersecurity & CIA Triad Foundations', 'Networking, TCP/IP & Packet Defense'].includes(c.subject)));
   const bad = await chat('teacher@uni.test', 'What is my attendance?');
   assert.match(bad.json.answer, /only available to student/);
 });
@@ -162,7 +162,7 @@ test('AI outage during classification -> an honest "busy" error, never a generic
 });
 
 test('admission questions still reach the admission records when classification is down', async () => {
-  const r = await chat('student1@uni.test', 'How do I get admission for BCA trigger500');
+  const r = await chat('student1@uni.test', 'How do I get admission for Foundational Track trigger500');
   assert.strictEqual(r.status, 200);
   assert.strictEqual(calls.answer[0].kind, 'public_records');
   assert.ok(Array.isArray(JSON.parse(r.json.answer.replace('DATA:', '')).admissions));
@@ -170,10 +170,10 @@ test('admission questions still reach the admission records when classification 
 });
 
 test('a classifier that wrongly says "general question" cannot send an admission question to generic chat', async () => {
-  const r = await chat('student1@uni.test', 'How do I get admission for BCA generic');
+  const r = await chat('student1@uni.test', 'How do I get admission for Foundational Track generic');
   assert.strictEqual(calls.answer[0].kind, 'public_records');
   assert.strictEqual(calls.chat.length, 0);
-  assert.ok(JSON.parse(r.json.answer.replace('DATA:', '')).admissions.some((a) => a.course_name === 'BCA'));
+  assert.ok(JSON.parse(r.json.answer.replace('DATA:', '')).admissions.some((a) => a.course_name === 'Foundational Track'));
 });
 
 test('AI returns an invented intent -> treated as unclear', async () => {

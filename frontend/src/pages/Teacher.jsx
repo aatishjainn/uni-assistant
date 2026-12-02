@@ -34,9 +34,9 @@ function shiftIsoDate(dateStr, days) {
 }
 
 const btnPrimary =
-  'inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
+  'inline-flex items-center gap-1.5 rounded-xl bg-[#641421] hover:bg-[#171415] text-white text-xs font-semibold px-3.5 py-2 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 const btnSecondary =
-  'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
+  'inline-flex items-center gap-1.5 rounded-xl border border-[#D5C9C4] bg-[#FAF8F6] hover:bg-[#fff1f3] hover:border-[#641421] text-[#171415] text-xs font-semibold px-3 py-1.5 shadow-2xs disabled:opacity-50 transition-all cursor-pointer';
 
 function AttendanceRegisterTable({ loading, records }) {
   if (loading || !records) {
@@ -503,23 +503,24 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
   const passCount = enteredScores.filter((n) => n >= 50).length;
 
   return (
-    <div className="h-full flex flex-col bg-slate-50 overflow-hidden text-slate-800">
+    <div className="h-full flex flex-col bg-[#FAF8F6] overflow-hidden text-[#171415]">
+      <div className="h-1 bg-[#641421] shrink-0" />
       {/* Top Navbar */}
-      <header className="h-14 border-b border-slate-200/90 px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-20">
+      <header className="h-14 border-b border-[#ECE5E2] px-4 md:px-6 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#686868] hover:text-[#641421] transition-colors p-1.5 rounded-lg hover:bg-[#fff1f3] cursor-pointer"
           >
             <span>&larr; Back to Chat</span>
           </button>
-          <div className="h-4 w-px bg-slate-200" />
+          <div className="h-4 w-px bg-[#E5DDD9]" />
           <div className="flex items-center gap-2">
-            <span className="p-1 rounded-md bg-emerald-100 text-emerald-700">
+            <span className="p-1 rounded-sm bg-[#641421] text-white">
               <GraduationCap className="w-4 h-4" />
             </span>
-            <span className="font-semibold text-xs md:text-sm text-slate-900">
-              Faculty Portal &middot; {faculty?.department_name || 'Teaching & Grading'}
+            <span className="font-semibold text-xs md:text-sm text-[#171415]">
+              Faculty Portal &middot; <span className="text-[#8B1738]">{faculty?.department_name || 'Teaching & Grading'}</span>
             </span>
           </div>
         </div>
@@ -531,9 +532,9 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
                 setActiveTab('Notifications');
                 setGradingExam(null);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#fff1f3] text-[#641421] border border-[#bd8d94]/50 hover:bg-[#641421] hover:text-white transition-all cursor-pointer"
             >
-              <Bell className="w-3 h-3 text-purple-600" />
+              <Bell className="w-3 h-3" />
               <span>{unreadNotifCount} HOD Reminder{unreadNotifCount === 1 ? '' : 's'}</span>
             </button>
           )}
@@ -564,7 +565,7 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
           <button
             onClick={() => loadAll(selectedWeekRef.current)}
             disabled={loading}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[#686868] hover:text-[#641421] hover:bg-[#fff1f3] transition-colors cursor-pointer"
             title="Refresh data"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -575,8 +576,8 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
       {/* Main Layout */}
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-60 border-r border-slate-200/80 bg-white p-3 space-y-1 shrink-0 overflow-y-auto hidden md:block">
-          <div className="px-3 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+        <aside className="w-60 border-r border-[#ECE5E2] bg-white p-3 space-y-1 shrink-0 overflow-y-auto hidden md:block">
+          <div className="px-3 py-2 text-[10px] font-bold text-[#681522] uppercase tracking-[0.12em]">
             Faculty Workspace
           </div>
           {TABS.map((t) => {
@@ -591,12 +592,12 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
                   active
-                    ? 'bg-emerald-50 text-emerald-700 font-semibold shadow-2xs border border-emerald-200/60'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-[#641421] text-white font-semibold shadow-2xs'
+                    : 'text-[#686868] hover:text-[#641421] hover:bg-[#fff1f3]/70'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <Icon className={`w-4 h-4 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#FFD1DA]' : 'text-[#888888]'}`} />
                   <span>{t.label}</span>
                 </div>
                 {t.id === 'Grading' && pendingExams.length > 0 && (
@@ -610,7 +611,7 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
                   </span>
                 )}
                 {t.id === 'Notifications' && unreadNotifCount > 0 && (
-                  <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center ${active ? 'bg-[#ED1F80] text-white' : 'bg-[#641421] text-white'}`}>
                     {unreadNotifCount}
                   </span>
                 )}
@@ -619,10 +620,10 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
           })}
 
           {faculty && (
-            <div className="mt-6 mx-1 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-[11px] space-y-1">
-              <div className="font-semibold text-slate-800">{faculty.full_name}</div>
-              <div className="text-slate-500 font-mono">{faculty.employee_number}</div>
-              <div className="text-slate-400">{faculty.department_name}</div>
+            <div className="mt-6 mx-1 p-3 rounded-xl bg-[#f8f6f3] border border-[#E5DDD9] text-[11px] space-y-1">
+              <div className="font-semibold text-[#171415]">{faculty.full_name}</div>
+              <div className="text-[#681522] font-mono">{faculty.employee_number}</div>
+              <div className="text-[#686868]">{faculty.department_name}</div>
             </div>
           )}
         </aside>
@@ -635,10 +636,10 @@ export default function Teacher({ onBack, initialTab = 'Grading' }) {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium ${
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                   activeTab === t.id
-                    ? 'bg-emerald-600 text-white font-semibold'
-                    : 'bg-white border border-slate-200 text-slate-700'
+                    ? 'bg-[#641421] text-white font-semibold'
+                    : 'bg-white border border-[#E5DDD9] text-[#171415]'
                 }`}
               >
                 {t.label}
