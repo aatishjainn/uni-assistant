@@ -104,42 +104,8 @@ export default function Login({ onLoggedIn, onMap }) {
       {/* Soft Blush Hero Band + Sign-In Card */}
       <main className="flex-1 bg-[#fff1f3] border-b border-[#ECE5E2]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14 grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Left Editorial Intro */}
-          <div className="lg:col-span-6 space-y-6 pt-2">
-            <span className="sec-eyebrow">Academic &amp; Institutional AI</span>
-
-            <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.12] text-[#171415]">
-              Empowering students &amp; faculty with{' '}
-              <span className="text-[#8B1738] font-editorial italic font-semibold">verified</span>{' '}
-              university intelligence.
-            </h1>
-
-            <p className="text-sm sm:text-base text-[#686868] leading-relaxed max-w-xl">
-              Access role-scoped attendance, exam schedules, grading &amp; syllabus management, approved policy documents, online admissions, and turn-by-turn campus navigation in one unified portal.
-            </p>
-
-            {/* Outlined Institutional Highlights (SecCouncil signature stroke numbers) */}
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#E5DDD9]">
-              {[
-                { num: '06', label: 'Role Portals' },
-                { num: '100%', label: 'Scoped Access' },
-                { num: '24/7', label: 'Campus Guide' },
-              ].map((stat) => (
-                <div key={stat.label}>
-                  <div
-                    className="text-2xl sm:text-3xl font-bold tracking-tight text-transparent select-none"
-                    style={{ WebkitTextStroke: '1.3px #641421' }}
-                  >
-                    {stat.num}
-                  </div>
-                  <div className="text-[11px] font-semibold text-[#681522] uppercase tracking-wider mt-0.5">
-                    {stat.label}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Quick Test Personas on Desktop */}
+          {/* Quick Test Personas */}
+          <div className="lg:col-span-6">
             <div className="bg-[#f8f6f3] border border-[#E5DDD9] rounded-2xl p-5 space-y-3 shadow-[0_12px_36px_rgba(100,20,33,0.06)]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#681522]">

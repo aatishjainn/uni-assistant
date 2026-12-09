@@ -1,0 +1,93 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3005 >>
+stream
+BT /F1 11 Tf 50 750 Td 14 TL
+(SecCouncil Core Engineering & Advanced Strategic Tracks Syllabus) Tj T*
+() Tj T*
+(CORE ENGINEERING TRACK OVERVIEW \(CYBER DEFENSE & OPERATIONS\)) Tj T*
+() Tj T*
+(Department: Cyber Defense & Operations \(HOD: Dr. Meera Sharma\).) Tj T*
+(Duration & Format: 14-16 Weeks \(Lab Intensive\). Tuition: $2,250 total tuition or $590 /) Tj T*
+(month \(4 installments\).) Tj T*
+(Features: Live interactive instructor & red-team sessions, 250+ hours of Virtual Cyber) Tj T*
+(Range dedicated targets, enterprise SIEM & live CVE exploitation environments, 1-on-1) Tj T*
+(mentorship, verifiable digital certification, and internship referrals.) Tj T*
+() Tj T*
+(CORE ENGINEERING TRACK CURRICULUM \(ENG201 - ENG205\)) Tj T*
+() Tj T*
+(ENG201 Ethical Hacking & Reconnaissance \(Cyber Lab 1\): Rules of Engagement, passive/active) Tj T*
+(OSINT, Nmap/Netcat scanning, CVE mapping, privilege escalation on Windows & Linux, Active) Tj T*
+(Directory attacks, and CVSS severity reporting.) Tj T*
+(ENG202 Network Security & Firewall Defense: Enterprise segmentation, NGFW policies,) Tj T*
+(IDS/IPS anomaly detection, and flow analytics.) Tj T*
+(ENG203 SOC Analyst & SIEM Operations \(Cyber Lab 2 & SOC Center 203\): 24/7 alert triage,) Tj T*
+(Splunk/Elastic/Sentinel SIEM log normalization, Windows Event IDs/Sysmon, Sigma detection) Tj T*
+(rules, and STIX/TAXII threat intelligence.) Tj T*
+(ENG204 Web Application Security & DevSecOps: HTTP/HTTPS internals, IDOR/BOLA, SQLi, XSS,) Tj T*
+(CSRF, SSRF, JWT security, REST/GraphQL auditing, and CI/CD DAST/SAST automation.) Tj T*
+(ENG205 Incident Response & Threat Handling: Playbook design, EDR live investigation, MITRE) Tj T*
+(ATT&CK attribution, eradication, and root cause analysis.) Tj T*
+() Tj T*
+(ADVANCED & STRATEGIC TRACK OVERVIEW \(CLOUD, AI & GOVERNANCE\)) Tj T*
+() Tj T*
+(Department: Cloud, AI & Governance \(HOD: Dr. Anil Kapoor\).) Tj T*
+(Duration & Format: 14-16 Weeks \(Enterprise Level\). Tuition: $2,950 total tuition or $760 /) Tj T*
+(month \(4 installments\).) Tj T*
+(Features: Multi-cloud \(AWS/Azure/GCP\) sandboxes, malware detonation & LLM attack labs,) Tj T*
+(CISO masterclasses, industry jury capstone defense, blockchain-grade certificate, and) Tj T*
+(dedicated corporate career liaison support.) Tj T*
+() Tj T*
+(ADVANCED & STRATEGIC TRACK CURRICULUM \(ADV401 - ADV403\)) Tj T*
+() Tj T*
+(ADV401 Cloud Security Architecture \(AWS/Azure/GCP\): Shared responsibility model, IAM least) Tj T*
+(privilege & role federation, VPC security groups, KMS encryption, CloudTrail/GuardDuty) Tj T*
+(threat detection, Docker & Kubernetes cluster hardening, and cloud forensic snapshots.) Tj T*
+(ADV402 AI & Adversarial LLM Security \(AI Security & Malware Lab\): AI threat models,) Tj T*
+(adversarial machine learning, defending LLMs against prompt injection and data poisoning,) Tj T*
+(and AI-driven security automation classifiers.) Tj T*
+(ADV403 GRC, ISO 27001 & Risk Governance \(GRC & Compliance Room 303 & Cyber Lab 2\): Board) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 245 >>
+stream
+BT /F1 11 Tf 50 750 Td 14 TL
+(cyber governance, NIST SP 800-30 & FAIR risk assessment, ISO/IEC 27001:2022 audit) Tj T*
+(principles, NIST CSF 2.0, GDPR/HIPAA/PCI-DSS/SOC 2 compliance, BCP/DR, and vendor risk) Tj T*
+(management.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000003374 00000 n 
+0000003500 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+3796
+%%EOF

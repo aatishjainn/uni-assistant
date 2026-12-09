@@ -1,0 +1,93 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2712 >>
+stream
+BT /F1 11 Tf 50 750 Td 14 TL
+(SecCouncil Foundational Track Syllabus \(Cyber Defense & Operations\)) Tj T*
+() Tj T*
+(TRACK OVERVIEW) Tj T*
+() Tj T*
+(Department: Cyber Defense & Operations \(HOD: Dr. Meera Sharma\).) Tj T*
+(Program: Foundational Track \(12 Weeks Online / Hybrid\). Tuition: $1,450 total tuition or) Tj T*
+($390 / month \(4 installments\).) Tj T*
+(Includes all lecture sessions and weekly live instructor labs, Virtual Cyber Range) Tj T*
+(100-hour sandbox quota, official course completion digital credential, student Discord &) Tj T*
+(CTF squad access, and two examination attempts.) Tj T*
+() Tj T*
+(FND401 CYBERSECURITY & CIA TRIAD FOUNDATIONS \(SEMESTER 4\)) Tj T*
+() Tj T*
+(Unit 1: Introduction to Cybersecurity, Digital Defense & Threat Landscape.) Tj T*
+(Unit 2: The CIA Triad \(Confidentiality, Integrity, Availability\) and Foundational Security) Tj T*
+(Architecture.) Tj T*
+(Unit 3: Security Principles, Defense-in-Depth, Least Privilege & Zero Trust Basics.) Tj T*
+(Unit 4: Administrative, Technical and Physical Security Controls.) Tj T*
+(Unit 5: Cybersecurity Ethics, Legal Boundaries, Governance & Compliance Basics.) Tj T*
+(Assessment: Internal assessment 40 marks, end-semester evaluation 60 marks.) Tj T*
+() Tj T*
+(FND402 NETWORKING, TCP/IP & PACKET DEFENSE \(SEMESTER 4\)) Tj T*
+() Tj T*
+(Unit 1: OSI and TCP/IP Network Models, Ports, Protocols & Encapsulation.) Tj T*
+(Unit 2: IP Addressing, Subnetting, Routing Fundamentals & DNS/HTTP Internals.) Tj T*
+(Unit 3: Deep Packet Inspection and Traffic Capture Analysis \(Wireshark & tcpdump\).) Tj T*
+(Unit 4: Next-Generation Firewall \(NGFW\) Rules, IDS/IPS Signatures & Network Segmentation.) Tj T*
+(Unit 5: VPN Technologies \(IPSec, SSL/TLS, WireGuard\) and Wireless Security \(WPA3, 802.1X\).) Tj T*
+(Lab: 12 practical sessions in Cyber Lab 1 \(Main Block, 1st Floor\).) Tj T*
+() Tj T*
+(FND403 WINDOWS & LINUX OS INTERNALS \(SEMESTER 4\)) Tj T*
+() Tj T*
+(Unit 1: Windows Registry, Services, Event Logs, Sysmon & Active Directory Basics.) Tj T*
+(Unit 2: Linux Filesystem, Permissions, systemd, Auth Logs, Cron & Shell Internals.) Tj T*
+(Unit 3: Authentication, Authorization, PAM, Kerberos & Identity Access Controls.) Tj T*
+(Unit 4: Operating System Hardening, Patch Management & Endpoint Baselines.) Tj T*
+(Unit 5: Practical OS Administration and Containment Exercises in Range Pod 201) Tj T*
+(\(Foundational\).) Tj T*
+() Tj T*
+(SEMESTER 2 FOUNDATIONAL SUBJECTS \(FND201 - FND203\)) Tj T*
+() Tj T*
+(FND201 Zero Trust & Access Controls: Identity federation, MFA, RBAC/ABAC, and policy) Tj T*
+(enforcement in Cyber Lab 2.) Tj T*
+(FND202 Malware Threats & Exploit Fundamentals: Viruses, worms, ransomware, trojans, common) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 212 >>
+stream
+BT /F1 11 Tf 50 750 Td 14 TL
+(CVEs, and attack vectors.) Tj T*
+(FND203 Incident Containment & Cyber Ethics: Triage basics, short-term isolation, evidence) Tj T*
+(preservation, and legal ethics.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000003081 00000 n 
+0000003207 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+3470
+%%EOF
