@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 
 class LLMProvider(ABC):
-    """Common interface so Gemini / OpenAI / Ollama are interchangeable."""
+    """Common interface for LLM providers (implemented by OllamaProvider)."""
 
     @abstractmethod
     async def generate(self, system: str, history: list[dict], message: str, json_mode: bool = False,

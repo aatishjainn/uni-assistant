@@ -19,10 +19,10 @@ This document provides a technical walkthrough of the architecture, subsystems, 
   - `src/services/retrieval.js`: Hybrid RAG retriever combining PostgreSQL `tsvector` keyword search and `pgvector` cosine similarity with Reciprocal Rank Fusion (RRF).
   - `src/services/records.js`: Strictly user-scoped database access for personal academic records.
   - `src/tools/index.js`: Registry of operational tools exposed to the AI model with strict role permissions.
-- **[`ai-service/`](file:///d:/DOwnloads/uni-assistant%20main/uni-assistant/ai-service)**: Python FastAPI microservice interfacing with Google Gemini.
+- **[`ai-service/`](file:///d:/DOwnloads/uni-assistant%20main/uni-assistant/ai-service)**: Python FastAPI microservice interfacing with Ollama.
   - `app/main.py`: Endpoints for chat, classification, grounding answer synthesis, document chunking & embedding, and agent step planning.
   - `app/ingest.py`: PDF and DOCX parsing with sentence-aware chunking preserving exact page numbers.
-  - `app/providers/gemini.py`: Gemini client implementation with automatic fallback model failover for quota exhaustion (HTTP 429).
+  - `app/providers/ollama.py`: Ollama HTTP client implementation (`/api/chat` and `/api/embed`) with JSON mode and configurable context size.
   - `app/prompts.py`: Prompt templates, system instructions, and JSON schemas for LLM classification and planning.
 - **[`db/migrations/`](file:///d:/DOwnloads/uni-assistant%20main/uni-assistant/db/migrations)**: Postgres schema scripts configuring pgvector, core tables, knowledge chunks, and campus graph nodes/edges.
 
@@ -53,8 +53,8 @@ This document provides a technical walkthrough of the architecture, subsystems, 
 ### C. Hybrid Document Ingestion & RAG
 - Documents (PDF/DOCX) uploaded by Admins are inspected via magic bytes (`%PDF-` / PK zip headers).
 - Split into 1,000-character chunks with 150-character overlap while preserving page boundaries.
-- Stored with 768-dimensional Gemini embeddings and PostgreSQL `tsvector` columns.
-- Queries run hybrid vector + full-text search, fused using Reciprocal Rank Fusion (RRF), ensuring robust retrieval even if embedding quotas are depleted.
+- Stored with 768-dimensional Ollama embeddings (`nomic-embed-text`) and PostgreSQL `tsvector` columns.
+- Queries run hybrid vector + full-text search, fused using Reciprocal Rank Fusion (RRF), ensuring robust retrieval even if embeddings are unavailable.
 
 ---
 

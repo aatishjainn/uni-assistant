@@ -22,7 +22,8 @@ H = {"X-Service-Token": "test-token"}
 
 
 def test_health_open():
-    assert c.get("/ai/health").status_code == 200
+    r = c.get("/ai/health")
+    assert r.status_code == 200 and r.json()["provider"] == "ollama"
 
 
 def test_requires_token():
@@ -93,70 +94,79 @@ def test_long_history_item_accepted():
     assert r.status_code == 200
 
 
-# ---- Gemini model fallback (no network: the Gemini client is replaced by a stub) ----
+# ---- Ollama provider tests (no network: httpx MockTransport stubs Ollama HTTP API) ----
 import asyncio
-from google.genai import errors as genai_errors
-from app.providers.gemini import GeminiProvider
+import json
+import httpx
+import pytest
+from app.providers.ollama import OllamaProvider
 from app.config import settings
 
 
-class _Resp:
-    text = "ok from backup"
+def test_ollama_generate_chat_and_json_mode():
+    seen = []
 
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": '{"intent": "general"}'}})
 
-def _provider(behaviour):
-    p = GeminiProvider.__new__(GeminiProvider)
-    calls = []
-
-    class Models:
-        async def generate_content(self, model, contents, config):
-            calls.append(model)
-            return behaviour(model)
-
-    class Aio:
-        models = Models()
-
-    class Client:
-        aio = Aio()
-
-    p.client = Client()
-    return p, calls
-
-
-def test_fallback_on_quota_and_missing_model():
-    def behaviour(model):
-        if model == "a-primary":
-            raise genai_errors.ClientError(429, {"error": {"message": "quota"}})
-        if model == "b-missing":
-            raise genai_errors.ClientError(404, {"error": {"message": "gone"}})
-        return _Resp()
-
-    p, calls = _provider(behaviour)
-    old = (settings.gemini_chat_model, settings.gemini_fallback_models)
-    settings.gemini_chat_model, settings.gemini_fallback_models = "a-primary", "b-missing, c-backup"
+    p = OllamaProvider(transport=httpx.MockTransport(handler))
+    old = (settings.ollama_chat_model, settings.ollama_classify_model, settings.ollama_num_ctx)
+    settings.ollama_chat_model, settings.ollama_classify_model, settings.ollama_num_ctx = "mistral", "", 8192
     try:
-        out = asyncio.run(p.generate("sys", [], "hi"))
+        out = asyncio.run(p.generate("sys", [{"role": "user", "content": "prev"}], "hi", json_mode=True))
     finally:
-        settings.gemini_chat_model, settings.gemini_fallback_models = old
-    assert out == "ok from backup" and calls == ["a-primary", "b-missing", "c-backup"]
+        settings.ollama_chat_model, settings.ollama_classify_model, settings.ollama_num_ctx = old
+
+    assert out == '{"intent": "general"}'
+    path, body = seen[0]
+    assert path == "/api/chat"
+    assert body["model"] == "mistral"
+    assert body["stream"] is False
+    assert body["format"] == "json"
+    assert body["options"]["num_ctx"] == 8192
+    assert body["options"]["temperature"] == 0.0
+    assert [m["role"] for m in body["messages"]] == ["system", "user", "user"]
 
 
-def test_no_fallback_on_real_errors():
-    def behaviour(model):
-        raise genai_errors.ClientError(400, {"error": {"message": "bad request"}})
+def test_ollama_generate_model_override_and_classify_model():
+    seen = []
 
-    p, calls = _provider(behaviour)
-    old = (settings.gemini_chat_model, settings.gemini_fallback_models)
-    settings.gemini_chat_model, settings.gemini_fallback_models = "a", "b"
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "ok"}})
+
+    p = OllamaProvider(transport=httpx.MockTransport(handler))
+    old = (settings.ollama_chat_model, settings.ollama_classify_model)
+    settings.ollama_chat_model, settings.ollama_classify_model = "mistral", "qwen2.5:3b"
     try:
-        try:
-            asyncio.run(p.generate("sys", [], "hi"))
-            raised = False
-        except genai_errors.ClientError:
-            raised = True
+        asyncio.run(p.generate("sys", [], "hi", json_mode=True))
+        asyncio.run(p.generate("sys", [], "hi", json_mode=True, model="custom-agent"))
+        asyncio.run(p.generate("sys", [], "hi", json_mode=False))
     finally:
-        settings.gemini_chat_model, settings.gemini_fallback_models = old
-    assert raised and calls == ["a"]
+        settings.ollama_chat_model, settings.ollama_classify_model = old
+
+    assert [req["model"] for req in seen] == ["qwen2.5:3b", "custom-agent", "mistral"]
+    assert "format" not in seen[2]
+
+
+def test_ollama_embed_and_error_handling():
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert request.url.path == "/api/embed"
+        assert body["model"] == settings.ollama_embed_model
+        return httpx.Response(200, json={"embeddings": [[0.1] * 768 for _ in body["input"]]})
+
+    p = OllamaProvider(transport=httpx.MockTransport(ok_handler))
+    vecs = asyncio.run(p.embed(["a", "b"]))
+    assert len(vecs) == 2 and len(vecs[0]) == 768
+
+    def bad_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": "model not found"})
+
+    p_err = OllamaProvider(transport=httpx.MockTransport(bad_handler))
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(p_err.embed(["a"]))
 
 
 def test_classify_place_params_are_cleaned():

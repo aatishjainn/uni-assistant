@@ -23,10 +23,16 @@ module.exports = {
   // Share of the question's key terms a chunk must contain to count as a keyword match
   ragMinTermMatch: Number(process.env.RAG_MIN_TERM_MATCH || 0.6),
   ragMinSimilarity: Number(process.env.RAG_MIN_SIMILARITY || 0.6),
+  // Local/remote LLM timeouts (generous defaults for local Ollama inference)
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 120000),
+  aiClassifyTimeoutMs: Number(process.env.AI_CLASSIFY_TIMEOUT_MS || 60000),
+  aiAgentStepTimeoutMs: Number(process.env.AI_AGENT_STEP_TIMEOUT_MS || 90000),
+  aiEmbedTimeoutMs: Number(process.env.AI_EMBED_TIMEOUT_MS || 60000),
+  aiIngestTimeoutMs: Number(process.env.AI_INGEST_TIMEOUT_MS || 300000),
   // Agent mode: hard limits on autonomy
   agentMaxSteps: Number(process.env.AGENT_MAX_STEPS || 5),
   agentMaxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS || 6),
-  agentTimeoutMs: Number(process.env.AGENT_TIMEOUT_MS || 60000),
+  agentTimeoutMs: Number(process.env.AGENT_TIMEOUT_MS || 180000),
   agentRunsPerMinute: Number(process.env.AGENT_RUNS_PER_MINUTE || 15),
   chatRateLimit: Number(process.env.CHAT_RATE_LIMIT || 15),
   // Either one DATABASE_URL (hosted DB such as Neon) or the separate DB_* values (local DB)

@@ -1,13 +1,13 @@
 # 🎓 University Smart Assistant (Uni-Assistant)
 
 > **A privacy-first, role-aware institutional AI assistant and campus wayfinding system for universities.**  
-> Built with React 18, Node.js/Express, Python/FastAPI, PostgreSQL (`pgvector`), and Google Gemini.
+> Built with React 18, Node.js/Express, Python/FastAPI, PostgreSQL (`pgvector`), and Ollama.
 
 [![React](https://img.shields.io/badge/Frontend-React%2018%20%7C%20Vite%20%7C%20TailwindCSS-blue.svg)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Backend-Node.js%20%7C%20Express-green.svg)](https://nodejs.org/)
 [![FastAPI](https://img.shields.io/badge/AI%20Service-Python%20%7C%20FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016%20%7C%20pgvector-336791.svg)](https://github.com/pgvector/pgvector)
-[![Gemini](https://img.shields.io/badge/LLM-Google%20Gemini%202.5%20%2F%203.5-orange.svg)](https://ai.google.dev/)
+[![Ollama](https://img.shields.io/badge/LLM-Ollama%20(Local%20%2F%20Self--Hosted)-black.svg)](https://ollama.com/)
 
 ---
 
@@ -91,7 +91,7 @@ flowchart TB
         APIGateway["FastAPI Gateway\n(X-Service-Token Secured)"]
         Ingest["Ingestion & Chunking\n(pypdf & python-docx)"]
         Planner["ReAct Agent Planner\n(Structured JSON output)"]
-        Provider["Google GenAI Provider\n(Gemini 2.5/3.5 with Failover)"]
+        Provider["Ollama Provider\n(Local / Shared Server LLM)"]
     end
 
     subgraph Storage ["Database & Storage"]
@@ -120,7 +120,7 @@ flowchart TB
     APIGateway --> Ingest
     APIGateway --> Planner
     APIGateway --> Provider
-    Provider -->|API| Gemini["Google Gemini API"]
+    Provider -->|HTTP| Ollama["Ollama Server (/api/chat & /api/embed)"]
 ```
 
 ---
@@ -135,7 +135,7 @@ uni-assistant/
 │   │   ├── config.py        # Settings and environment bindings
 │   │   ├── ingest.py        # PDF/DOCX parsing and sentence-window chunking
 │   │   ├── prompts.py       # Prompt engineering & system instructions
-│   │   └── providers/       # LLM provider abstractions (Gemini + fallbacks)
+│   │   └── providers/       # LLM provider abstraction (Ollama HTTP client)
 │   └── tests/               # Pytest suite with mock LLM provider (no API key needed)
 ├── backend/                 # Node.js + Express API server
 │   ├── src/
@@ -177,7 +177,13 @@ uni-assistant/
 - [Docker & Docker Compose](https://www.docker.com/)
 - [Node.js](https://nodejs.org/) (v18 or higher)
 - [Python](https://www.python.org/) (v3.11 or higher)
-- [Google Gemini API Key](https://aistudio.google.com/)
+- [Ollama](https://ollama.com/) (running locally or on a shared server)
+
+Pull the chat and embedding models in Ollama:
+```bash
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+```
 
 ---
 
@@ -188,14 +194,16 @@ Copy `.env.example` to `.env` in the project root:
 cp .env.example .env
 ```
 
-Open `.env` and set your credentials:
+Open `.env` and set your credentials and Ollama endpoint:
 ```ini
 DB_USER=uni_admin
 DB_PASSWORD=your_password
 DB_NAME=uni_assistant
 JWT_SECRET=your_long_random_jwt_secret
 AI_SERVICE_TOKEN=your_long_random_service_token
-GEMINI_API_KEY=your_gemini_api_key_here
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_CHAT_MODEL=qwen2.5:3b
+OLLAMA_EMBED_MODEL=nomic-embed-text
 ```
 
 ---

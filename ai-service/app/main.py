@@ -22,11 +22,8 @@ _provider: LLMProvider | None = None
 def get_provider() -> LLMProvider:
     global _provider
     if _provider is None:
-        if settings.llm_provider == "gemini":
-            from .providers.gemini import GeminiProvider
-            _provider = GeminiProvider()
-        else:
-            raise RuntimeError(f"Unknown LLM_PROVIDER: {settings.llm_provider}")
+        from .providers.ollama import OllamaProvider
+        _provider = OllamaProvider()
     return _provider
 
 
@@ -70,7 +67,12 @@ async def _call(coro):
 
 @app.get("/ai/health")
 async def health():
-    return {"status": "ok", "provider": settings.llm_provider}
+    return {
+        "status": "ok",
+        "provider": "ollama",
+        "model": settings.ollama_chat_model,
+        "embed_model": settings.ollama_embed_model,
+    }
 
 
 @app.post("/ai/chat", dependencies=[Depends(require_service_token)])
@@ -265,7 +267,7 @@ def parse_plan(text: str, force_final: bool) -> dict | None:
 async def agent_step(req: AgentStepRequest, provider: LLMProvider = Depends(get_provider)):
     system = agent_system_prompt(req.user.first_name, req.user.role, req.tools, req.step, req.max_steps, req.force_final)
     prompt = agent_user_prompt(req.question, req.history, req.observations, req.hint)
-    text = await _call(provider.generate(system, [], prompt, json_mode=True, model=settings.gemini_agent_model or None))
+    text = await _call(provider.generate(system, [], prompt, json_mode=True, model=settings.ollama_agent_model or None))
     plan = parse_plan(text, req.force_final)
     if plan is None:
         raise HTTPException(status_code=502, detail="The planner returned an invalid plan")
