@@ -1,342 +1,274 @@
-# 🎓 University Smart Assistant (Uni-Assistant)
+# University Smart Assistant (Uni-Assistant)
 
-> **A privacy-first, role-aware institutional AI assistant and campus wayfinding system for universities.**  
+> **A privacy-first, role-aware institutional AI assistant and campus wayfinding system — powered locally or on a shared server via Ollama.**  
 > Built with React 18, Node.js/Express, Python/FastAPI, PostgreSQL (`pgvector`), and Ollama.
 
 [![React](https://img.shields.io/badge/Frontend-React%2018%20%7C%20Vite%20%7C%20TailwindCSS-blue.svg)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Backend-Node.js%20%7C%20Express-green.svg)](https://nodejs.org/)
 [![FastAPI](https://img.shields.io/badge/AI%20Service-Python%20%7C%20FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016%20%7C%20pgvector-336791.svg)](https://github.com/pgvector/pgvector)
-[![Ollama](https://img.shields.io/badge/LLM-Ollama%20(Local%20%2F%20Self--Hosted)-black.svg)](https://ollama.com/)
+[![Ollama](https://img.shields.io/badge/LLM-Ollama%20(Local%20%2F%20Shared%20Server)-black.svg)](https://ollama.com/)
 
 ---
 
-## 📖 Overview
+## Overview
 
-The **University Smart Assistant** is a unified campus operating portal designed for students, teachers, department heads, administrators, applicants, and visitors. It bridges traditional institutional databases with modern conversational AI, delivering verified personal records, academic explanations, administrative document search, and campus walking navigation while strictly upholding user privacy and zero-trust data isolation.
+**Uni-Assistant** is a full-stack university portal and conversational assistant for students, teachers, heads of department (HODs), administrators, applicants, and visitors. It combines relational academic records, campus indoor/outdoor navigation, and hybrid document RAG with a self-hosted Ollama LLM—requiring **no external LLM API keys**.
 
-### 📚 Official Deliverables & Technical Documentation
-- [**`SYSTEM_DESIGN.md`**](SYSTEM_DESIGN.md): Software Requirements Specification (SRS), High-Level Design (HLD), and Low-Level Design (LLD).
-- [**`DATABASE.md`**](DATABASE.md): Complete Relational Database Documentation, Data Dictionary, and Mermaid Entity-Relationship (ER) Diagram.
-- [**`SECURITY_REPORT.md`**](SECURITY_REPORT.md): Formal Security & Verification Report covering Mandatory Security Tests, Zero-Trust Student Data Isolation, and HOD Boundary Tests.
-- [**`postman_collection.json`**](postman_collection.json): Production-grade Postman collection for evaluators, pre-configured with Authentication, AI Chat, Academic Records, HOD, Teacher, Admin, Navigation, and Security Test Scenarios.
-- [**`ARCHITECTURE.md`**](ARCHITECTURE.md): Technical Architecture Walkthrough, Hybrid RAG with Reciprocal Rank Fusion, and ReAct Planning Engine.
-
----
-
-## ⚡ Key Capabilities
-
-### 1. 🤖 Dual-Mode Conversational Intelligence
-- **Autonomous Agent Mode (Enabled by Default, ReAct Planning Loop)**:  
-  Multi-step planning and tool execution (`15` runs/min default limit). Allows users to ask compound questions (e.g., *"What is my attendance, which subjects am I at risk in, and where is my next class?"*) or role-scoped inquiries across records and documents.
-- **Standard Mode (Fast Single-Turn Router + Hybrid RAG)**:  
-  Optional toggle in the chat header that classifies questions directly into operational database tools or searches approved university documents using hybrid vector + keyword search.
-- **Hallucination & Number Grounding Guard**:  
-  An automated self-correction checker verifies that all figures in the agent's draft originate strictly from verified database records. If ungrounded numbers are detected, the agent triggers a self-repair pass.
-- **Full Traceability**:  
-  Every agent step, thought, tool latency, and self-check action is surfaced in an interactive execution disclosure.
-
-### 2. 🔒 Zero-Trust Privacy & RBAC
-- **Strict Role Isolation**: Distinct, enforced tool sets and dedicated portal views for `student`, `teacher`, `hod`, `admin`, `applicant`, and `visitor`.
-- **Identity Integrity**: User identity is derived exclusively from verified JWT tokens and fresh database lookups. Endpoints never accept an untrusted `student_id` parameter.
-- **Scoped Cross-Person Guards**:
-  - **Students, Applicants & Visitors** are deterministically blocked before any LLM or tool runs if they ask about another user.
-  - **Teachers** can inspect attendance and marks only for students enrolled in subjects they teach or exams they grade (`teacher_student_record`), while still blocked from viewing other staff or outside subjects.
-  - **HODs** have full visibility into teachers and students strictly within their own department (`hod_faculty_detail`, `hod_student_record`), while strictly isolated from other departments, Admins, and other HODs.
-- **Timing Attack Defense**: Password comparison uses constant-time bcrypt hashing even when accounts do not exist.
-
-### 3. 🗺️ Campus Wayfinding & Architectural Floor Plans
-- **Dijkstra Shortest-Path Engine**: Pure in-memory graph routing with a binary MinHeap implementation.
-- **Multi-Level Navigation**: Computes turn-by-turn indoor and outdoor steps (walking distances, stairs, and elevators).
-- **Step-Free Accessibility Mode**: Automatically routes via elevators for wheelchair accessibility.
-- **Architectural Blueprint SVG Plans**: Color-coded multi-wing floor layouts across every building level (`Main Block` floors `0–2` and `Academic Block` floors `0–3`), with doorway thresholds, stair/lift icons, category legend, and clickable route endpoints.
-- **Physical QR Code Support**: Scan door QR placards (e.g. `QR-GATE`, `QR-AB2-ROOM-201-BCA`) to immediately set origin location.
-
-### 4. 📚 Hybrid Document Ingestion & RAG
-- **Institutional Knowledge Base**: Ingests official syllabi, handbooks, hostel/library policies, and examination procedures.
-- **Batch Multi-File Upload & Drag-and-Drop**: Upload single or multiple PDF/DOCX files in one go with customizable per-file titles, per-file validation, and a sequential background indexing queue.
-- **Format Integrity**: Strict magic-byte validation for uploaded PDF and DOCX files.
-- **Sentence-Window Chunking**: Splits documents into 1,000-character windows with 150-character overlap while strictly preserving page boundaries for exact citations.
-- **Reciprocal Rank Fusion (RRF)**: Merges PostgreSQL full-text search (`tsvector` with BM25-style ranking) and `pgvector` 768-dimensional cosine similarity.
-
-### 5. ⚙️ Role Portals & Administrative Command Center
-- **HOD Department Portal**: Pending action center (missing classrooms, missing marks, unassigned subjects, missing weekly attendance, unscheduled timetable slots), clash-checked timetable slot scheduler, grading task delegation, searchable **Department Students** and **Faculty Details** views, department notices, and authenticated CSV/print executive reports.
-- **Teacher Portal**: Assigned exam grading workflows (online entry + blank/filled CSV upload), weekly `P`/`A`/`L` attendance sheet CSV download/upload/viewer, and subject timetable view.
-- **Online Admissions Portal (Applicant & Admin)**: Applicants submit applications online, track review status with unseen decision notifications, and reuse profile fields across courses; Admins review applications, record remarks, and approve & auto-enroll admitted students.
-- **Administrative Command Center**: User lifecycle & role management, departments/faculty/courses/subjects CRUD, batch RAG document manager, course admission policies, campus place/QR editor, FAQs, and telemetry analytics.
+### Technical Documentation
+- [**`ARCHITECTURE.md`**](ARCHITECTURE.md) — Subsystem walkthrough, hybrid RAG, and ReAct loop details.
+- [**`SYSTEM_DESIGN.md`**](SYSTEM_DESIGN.md) — SRS, HLD, and LLD.
+- [**`DATABASE.md`**](DATABASE.md) — Relational schema, data dictionary, and ER diagram.
+- [**`SECURITY_REPORT.md`**](SECURITY_REPORT.md) — Zero-trust isolation and RBAC verification report.
+- [**`postman_collection.json`**](postman_collection.json) — Ready-to-import API collection.
 
 ---
 
-## 🏛️ System Architecture
+## Key Features
+
+### 1. Dual-Mode AI Assistant (Local / Self-Hosted via Ollama)
+- **Agent Mode (Default, Multi-Step ReAct Loop):** Plans tool calls, inspects observations, and verifies that numeric figures in its draft come from tool outputs (with one automatic self-repair pass). Displays step-by-step execution traces and verified document citations.
+- **Standard Mode (Single-Turn Router + RAG):** Classifies user intent into database tools or hybrid document search and synthesizes grounded answers.
+- **Study Material Generator:** Generates MCQs, assignments, lesson plans, project ideas, and interview questions.
+
+### 2. Zero-Trust Privacy & Role-Based Access Control
+- **Strict Role Scopes:** Enforced tool registries and portals for `student`, `teacher`, `hod`, `admin`, `applicant`, and `visitor`.
+- **Server-Derived Identity:** User ID and role are resolved from verified JWTs and fresh PostgreSQL queries—never trusted from client input.
+- **Deterministic Cross-User Guards:** Students, applicants, and visitors asking about other people are blocked before reaching the LLM; teachers are scoped to their assigned subjects/grading tasks; HODs are scoped strictly to their own department.
+
+### 3. Hybrid Document Ingestion & RAG
+- **Batch PDF & DOCX Upload:** Validates file headers via magic bytes, extracts text with page boundaries (`pypdf`, `python-docx`), and splits into overlapping 1,000-character chunks.
+- **Hybrid Search with Reciprocal Rank Fusion (RRF):** Combines PostgreSQL full-text search (`tsvector`) with 768-dimensional `pgvector` cosine similarity (`nomic-embed-text`), gracefully falling back to keyword search if embeddings are unavailable.
+
+### 4. Campus Wayfinding & Floor Plans
+- **Dijkstra Shortest-Path Routing:** In-memory campus graph with multi-floor directions, step-free wheelchair accessibility routing (avoiding stairs), Leaflet map view, interactive SVG floor plans, and QR placard origin scanning.
+
+### 5. Role Portals
+- **Student / Applicant:** Personal attendance, timetable, exam schedule/syllabus, marks, online admissions, and status tracking.
+- **Teacher:** Assigned exam grading (UI + CSV upload), weekly attendance sheets, and teaching timetables.
+- **HOD:** Department overview, clash-checked timetable scheduler, exam & grading assignment, student/faculty lookup, and CSV/printable reports.
+- **Admin:** User & role management, department/course/subject CRUD, knowledge-base document approval & re-indexing, admissions review, notices, FAQs, and analytics.
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart TB
     subgraph Client ["Frontend (React 18 + Vite + Tailwind CSS)"]
-        UI_Chat["💬 Chat Interface\n(Agent Mode Default + Standard Mode)"]
-        UI_Map["🗺️ Campus Wayfinding\n(Leaflet GPS + Architectural SVG Plans)"]
-        UI_Portals["🏛️ Role Portals\n(Admin, HOD, Teacher, Applicant)"]
+        UI_Chat["Chat Interface\n(Agent Mode & Standard Mode)"]
+        UI_Map["Campus Wayfinding\n(Leaflet + SVG Floor Plans)"]
+        UI_Portals["Role Portals\n(Admin, HOD, Teacher, Applicant)"]
     end
 
     subgraph Backend ["Backend API (Node.js + Express)"]
-        Gateway["Express Gateway\n(Rate Limiters, Helmet, CORS)"]
-        Auth["Auth & RBAC Middleware\n(JWT Verification + DB Scoping)"]
-        Orchestrator["Services / Orchestrator\n(Scoped Guards + Intent Router)"]
-        Agent["Services / Agent Runner\n(ReAct Execution & Self-Correction)"]
-        Tools["Tool Registry\n(Student, Teacher, HOD, Applicant, Campus)"]
-        Campus["Campus Graph Service\n(Dijkstra MinHeap Routing)"]
-        RAG["Hybrid RAG Service\n(Reciprocal Rank Fusion)"]
+        Gateway["Express Gateway\n(Helmet, CORS, Rate Limits)"]
+        Auth["Auth & RBAC Middleware\n(JWT + DB Scoping)"]
+        Orchestrator["Orchestrator & Guards"]
+        Agent["ReAct Agent Runner\n(Zod Validation & Number Check)"]
+        Campus["Campus Graph (Dijkstra)"]
+        RAG["Hybrid RAG (RRF)"]
     end
 
     subgraph AI ["AI Microservice (Python + FastAPI)"]
-        APIGateway["FastAPI Gateway\n(X-Service-Token Secured)"]
-        Ingest["Ingestion & Chunking\n(pypdf & python-docx)"]
-        Planner["ReAct Agent Planner\n(Structured JSON output)"]
-        Provider["Ollama Provider\n(Local / Shared Server LLM)"]
+        APIGateway["FastAPI Gateway\n(X-Service-Token)"]
+        Ingest["PDF / DOCX Ingest & Chunking"]
+        Provider["OllamaProvider\n(/api/chat & /api/embed)"]
+    end
+
+    subgraph LLM ["Ollama Runtime (Laptop or Shared Server)"]
+        ChatModel["Chat / Agent Model\n(e.g. qwen2.5:3b / mistral / qwen2.5:7b)"]
+        EmbedModel["Embedding Model\n(nomic-embed-text, 768-dim)"]
     end
 
     subgraph Storage ["Database & Storage"]
-        DB[("PostgreSQL 16\nRelational Data + Audit Logs")]
-        Vector[("pgvector Extension\n768-dim Embeddings + tsvector Index")]
-        Disk[("Local Storage\nUUID-Hashed Source PDFs/DOCXs")]
+        DB[("PostgreSQL 16\nAcademic & Audit Tables")]
+        Vector[("pgvector\n768-dim Vectors + tsvector")]
+        Disk[("Local Storage\nUploaded PDFs / DOCXs")]
     end
 
-    Client --> Gateway
-    Gateway --> Auth
-    Auth --> Orchestrator
-    Auth --> Campus
-    Orchestrator --> Tools
-    Orchestrator --> Agent
-    Orchestrator --> RAG
-    Agent --> Tools
-    Agent --> RAG
-    Tools --> DB
+    Client --> Gateway --> Auth
+    Auth --> Orchestrator & Campus
+    Orchestrator --> Agent & RAG & DB
+    Agent --> RAG & DB
     Campus --> DB
     RAG --> Vector
     Gateway --> Disk
-    Orchestrator --> APIGateway
-    Agent --> APIGateway
-    RAG --> APIGateway
-    Gateway --> APIGateway
-    APIGateway --> Ingest
-    APIGateway --> Planner
-    APIGateway --> Provider
-    Provider -->|HTTP| Ollama["Ollama Server (/api/chat & /api/embed)"]
+    Orchestrator & Agent & RAG & Gateway --> APIGateway
+    APIGateway --> Ingest & Provider
+    Provider -->|HTTP| ChatModel & EmbedModel
 ```
 
 ---
 
-## 📁 Repository Layout
+## Repository Layout
 
-```
+```text
 uni-assistant/
-├── ai-service/              # Python FastAPI microservice
+├── ai-service/              # Python FastAPI microservice (Ollama integration)
 │   ├── app/
-│   │   ├── main.py          # API route definitions and schemas
-│   │   ├── config.py        # Settings and environment bindings
-│   │   ├── ingest.py        # PDF/DOCX parsing and sentence-window chunking
-│   │   ├── prompts.py       # Prompt engineering & system instructions
-│   │   └── providers/       # LLM provider abstraction (Ollama HTTP client)
-│   └── tests/               # Pytest suite with mock LLM provider (no API key needed)
+│   │   ├── main.py          # /ai/* endpoints, schemas, and output parsers
+│   │   ├── config.py        # Pydantic settings (Ollama URL, models, ctx, timeouts)
+│   │   ├── ingest.py        # PDF/DOCX extraction and sentence-window chunking
+│   │   ├── prompts.py       # System prompts for chat, classify, answer, and agent
+│   │   └── providers/
+│   │       ├── base.py      # LLMProvider abstract interface
+│   │       └── ollama.py    # Async Ollama HTTP client (/api/chat, /api/embed)
+│   └── tests/               # Pytest suite (mocked Ollama HTTP transport)
 ├── backend/                 # Node.js + Express API server
 │   ├── src/
-│   │   ├── app.js           # Server middleware (Helmet, CORS, Rate limits)
-│   │   ├── config.js        # Environment validation
-│   │   ├── db.js            # PostgreSQL connection pool
-│   │   ├── audit.js         # Security & action auditing
-│   │   ├── middleware/      # JWT authentication and RBAC guards
-│   │   ├── routes/          # Express route handlers (/auth, /chat, /campus, etc.)
-│   │   ├── services/        # Orchestrator, Agent loop, Campus graph, RAG retrieval
-│   │   └── tools/           # Function registry exposed to the AI assistant
-│   ├── scripts/             # Database migration, seed data, and agent demo scripts
-│   └── tests/               # Automated test suites (security, RBAC, campus, RAG)
-├── db/
-│   └── migrations/          # Incremental SQL migrations (Postgres + pgvector)
-│       ├── 001_core_schema.sql
-│       ├── 002_rag_admin.sql
-│       ├── 003_campus_navigation.sql
-│       ├── 004_hod_admin_feedback.sql
-│       ├── 005_exam_grading_assignments.sql
-│       ├── 006_weekly_attendance.sql
-│       ├── 007_sync_current_week_attendance.sql
-│       ├── 008_admission_applications.sql
-│       └── 009_admission_seen_at.sql
-├── frontend/                # React 18 + Vite SPA with Tailwind CSS
-│   └── src/
-│       ├── App.jsx          # Root component & view router
-│       ├── api.js           # API client layer
-│       ├── pages/           # Chat, Campus Navigation, Admin, Hod, Teacher, Applicant, Login
-│       └── components/      # MessageBubble, Icons, AgentTrace, TypingIndicator
-└── sample-docs/             # Benchmark university documents for RAG indexing
+│   │   ├── app.js           # Express app, Helmet, CORS, rate limiters
+│   │   ├── config.js        # Env config including configurable AI timeouts
+│   │   ├── services/        # Orchestrator, agent loop, RAG retrieval, campus graph
+│   │   └── tools/           # Role-scoped tool catalog
+│   ├── scripts/             # migrate.js, seed.js, campusSeed.js, agentDemo.js
+│   └── tests/               # Node test suite
+├── db/migrations/           # PostgreSQL + pgvector SQL migrations (001–013)
+├── frontend/                # React 18 + Vite + Tailwind CSS SPA
+├── sample-docs/             # Sample university PDFs/DOCXs for RAG testing
+└── tutorial-app/            # Standalone interactive tour app (no DB/Ollama needed)
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## Quick Start
 
 ### Prerequisites
-- [Docker & Docker Compose](https://www.docker.com/)
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- [Python](https://www.python.org/) (v3.11 or higher)
-- [Ollama](https://ollama.com/) (running locally or on a shared server)
+- [Ollama](https://ollama.com/) installed locally (or running on a reachable server)
+- [Docker & Docker Compose](https://www.docker.com/) (for PostgreSQL + `pgvector`)
+- [Node.js](https://nodejs.org/) v18+
+- [Python](https://www.python.org/) 3.11+
 
-Pull the chat and embedding models in Ollama:
+### 1. Pull Ollama Models
+
+Pull the chat model and the 768-dimensional embedding model:
+
 ```bash
 ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 ```
 
----
+> **Model sizing tip:** `qwen2.5:3b` (~1.9 GB) fits inside a 4 GB GPU for fast local inference and reliable JSON tool calling. On a shared server with more VRAM, you can switch `OLLAMA_CHAT_MODEL` to `qwen2.5:7b` or `mistral` in `.env` with no code changes.
 
-### Step 1: Environment Configuration
-Copy `.env.example` to `.env` in the project root:
+### 2. Configure Environment
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and set your credentials and Ollama endpoint:
+Review `.env` and set your database/auth secrets and Ollama settings:
+
 ```ini
 DB_USER=uni_admin
-DB_PASSWORD=your_password
+DB_PASSWORD=your_secure_password
 DB_NAME=uni_assistant
-JWT_SECRET=your_long_random_jwt_secret
-AI_SERVICE_TOKEN=your_long_random_service_token
+JWT_SECRET=replace_with_a_long_random_jwt_secret_key
+AI_SERVICE_TOKEN=replace_with_a_long_random_service_token
+
+# Ollama (local laptop or shared server)
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_CHAT_MODEL=qwen2.5:3b
 OLLAMA_EMBED_MODEL=nomic-embed-text
+OLLAMA_NUM_CTX=8192
+OLLAMA_KEEP_ALIVE=15m
+OLLAMA_TIMEOUT_SECONDS=120
+EMBED_DIMENSIONS=768
+
+# Express timeouts (tune for your hardware)
+AI_TIMEOUT_MS=120000
+AI_CLASSIFY_TIMEOUT_MS=60000
+AI_AGENT_STEP_TIMEOUT_MS=90000
+AGENT_TIMEOUT_MS=180000
 ```
 
----
-
-### Step 2: Start the PostgreSQL + pgvector Database
-Start the PostgreSQL container (migrations in `db/migrations/` run automatically on initial startup):
+### 3. Start PostgreSQL (`pgvector`)
 
 ```bash
 docker compose up -d db
-```
-
-Verify that the container is healthy:
-```bash
 docker compose ps
 ```
 
----
-
-### Step 3: Start the Python AI Microservice
+### 4. Start the Python AI Microservice
 
 ```bash
 cd ai-service
-
-# Create and activate virtual environment
 python -m venv .venv
-source .venv/bin/activate       # On Windows: .venv\Scripts\activate
-
-# Install dependencies
+# Linux/macOS: source .venv/bin/activate
+# Windows:     .venv\Scripts\activate
 pip install -r requirements.txt
-
-# Start FastAPI server
 uvicorn app.main:app --reload --port 8000
 ```
-*API documentation will be available at [http://localhost:8000/docs](http://localhost:8000/docs).*
 
----
+Verify health at [http://localhost:8000/ai/health](http://localhost:8000/ai/health).
 
-### Step 4: Seed the Database & Start the Backend
-
-Open a new terminal window:
+### 5. Migrate, Seed, and Start the Backend
 
 ```bash
 cd backend
-
-# Install dependencies
 npm install
-
-# Seed demo users, courses, timetable, attendance, and campus graph
+npm run migrate
 npm run seed
-
-# Start the Express server
 npm start
 ```
-*The backend API will run on [http://localhost:4000](http://localhost:4000).*
 
----
+Backend runs at [http://localhost:4000](http://localhost:4000).
 
-### Step 5: Start the Frontend Application
-
-Open a new terminal window:
+### 6. Start the Frontend
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start Vite dev server
 npm run dev
 ```
-*Open your browser at [http://localhost:5173](http://localhost:5173).*
+
+Open [http://localhost:5173](http://localhost:5173).
 
 ---
 
-## 👥 Pre-Configured Test Accounts
+## Moving to a Shared Ollama Server
 
-All demo accounts share the password: `Password@123`
-
-| Persona | Role | Email | Description |
-|---|---|---|---|
-| **System Admin** | `admin` | `admin@uni.test` | Full administrative control, batch RAG manager, admissions review, analytics |
-| **Dr. Meera Sharma** | `hod` | `hod@uni.test` | Head of Computer Science Department |
-| **Dr. Anil Kapoor** | `hod` | `hod2@uni.test` | Head of Management Department |
-| **Prof. Rahul Verma** | `teacher` | `teacher@uni.test` | Faculty member (Database Systems & Python) |
-| **Maya Chen** | `applicant` | `applicant@uni.test` | Prospective student (online admission form & application tracking) |
-| **Riya Patel** | `student` | `student1@uni.test` | BCA Semester 4 student (Room 201) |
-| **Aman Singh** | `student` | `student2@uni.test` | BCA Semester 4 student |
+When moving Ollama off your laptop to a shared server:
+1. Update `OLLAMA_BASE_URL` in `.env` (for example, `http://10.0.1.50:11434` or `http://ollama:11434`).
+2. Optionally switch `OLLAMA_CHAT_MODEL` (e.g., `qwen2.5:7b` or `mistral`) and tighten Express timeout env vars (`AI_TIMEOUT_MS`, `AI_AGENT_STEP_TIMEOUT_MS`).
+3. If you change `OLLAMA_EMBED_MODEL`, **re-index** existing knowledge-base documents from the Admin portal so stored `document_chunks` vectors match the new embedding space. *(Keep a 768-dim model like `nomic-embed-text` to avoid altering `vector(768)` in PostgreSQL.)*
 
 ---
 
-## 🧪 Testing & Verification
+## Demo Accounts
 
-### Backend Automated Test Suite
-Verifies privacy guarantees, student isolation, agent tool schemas, Dijkstra navigation, and hybrid RAG fusion:
+All seeded accounts use the password: `Password@123`
 
-```bash
-cd backend
-npm test
-```
-
-### AI Service Tests (No API Key Required)
-Runs unit and integration tests using a local mock provider:
-
-```bash
-cd ai-service
-pytest
-```
-
-### Frontend Production Build Test
-Verifies JSX syntax, module resolution, and CSS bundle generation:
-
-```bash
-cd frontend
-npm run build
-```
-
-### Live Agent CLI Demonstration
-Run multi-step reasoning questions against your running stack from the terminal:
-
-```bash
-cd backend
-node scripts/agentDemo.js student1@uni.test
-```
+| Role | Email | Notes |
+|---|---|---|
+| `admin` | `admin@uni.test` | Full admin portal, RAG documents, admissions review |
+| `hod` | `hod@uni.test` | Head of Cybersecurity / CS department |
+| `hod` | `hod2@uni.test` | Head of Cloud / second department |
+| `teacher` | `teacher@uni.test` | Faculty portal (marks, attendance, timetable) |
+| `applicant` | `applicant@uni.test` | Online admissions portal |
+| `student` | `student1@uni.test` | Student portal & chat assistant |
+| `student` | `student2@uni.test` | Second student (for isolation testing) |
 
 ---
 
-## 🛡️ Security & Privacy Guarantees
+## Testing
 
-1. **Deterministic Identity Resolution**: The user's role and user ID are loaded fresh from PostgreSQL using the verified JWT `sub` claim. No request parameter can override caller identity.
-2. **Student Privacy Fence**: The database services in `backend/src/services/records.js` do not accept external student IDs; all queries are inherently scoped to `WHERE user_id = $1`.
-3. **Role-Scoped Cross-User Filter**: Prompts from students, applicants, and visitors naming another user are caught deterministically and refused before contacting the AI model; teacher and HOD lookups are strictly scoped in SQL to their assigned classes/grading tasks or own department respectively.
-4. **Prompt Injection Hardening**: All tool observations and document excerpts are encapsulated within isolated XML-style tags (`<data>`, `<observation>`). System instructions explicitly order the model to treat user inputs and retrieved data as untrusted text.
-5. **Constant-Time Cryptography**: Password verification employs a precomputed dummy hash for non-existent users, preventing username enumeration through timing analysis.
-6. **Hallucination Containment**: The ReAct agent verifies every numeric token in its final draft against the retrieved tool observations.
-
----
+- **AI Service (offline, mocked Ollama HTTP transport):**
+  ```bash
+  cd ai-service
+  pytest -v
+  ```
+- **Backend (requires migrated & seeded PostgreSQL for integration suites; `hod_unit.test.js` runs standalone):**
+  ```bash
+  cd backend
+  npm test
+  ```
+- **Frontend Production Build:**
+  ```bash
+  cd frontend
+  npm run build
+  ```
+- **Live Agent CLI Demo:**
+  ```bash
+  cd backend
+  node scripts/agentDemo.js student1@uni.test
+  ```
